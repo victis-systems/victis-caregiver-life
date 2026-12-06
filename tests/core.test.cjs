@@ -145,3 +145,81 @@ test("brain: sends only the input, keeps the key, and reports out of credits", a
   next = [reply(402, { error: "out", balance: 0 })];
   await assert.rejects(b.ask("visit.summary", { log: "L" }), (err) => err.outOfCredits === true);
 });
+
+// ---- Help teach the Victis AI ---------------------------------------------------------------------------------------
+
+function teachStorage(init) {
+  const s = memStorage();
+  Object.entries(init || {}).forEach(([k, v]) => s.setItem(k, v));
+  return s;
+}
+function teachFetch(handler) {
+  const calls = [];
+  const f = (url, init) => {
+    calls.push({ url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined });
+    const r = handler(url, init);
+    return r instanceof Error ? Promise.reject(r) : Promise.resolve({ status: r.status, text: () => Promise.resolve(JSON.stringify(r.body || {})) });
+  };
+  f.calls = calls;
+  return f;
+}
+
+test("brain: teach goes with care.handoff only when Help teach the Victis AI is on", async () => {
+  for (const [stored, expect] of [[undefined, undefined], ["0", undefined], ["yes", undefined], ["1", true]]) {
+    const holder = { settings: { aiKey: "vk_made_up", balance: 5000 } };
+    const f = teachFetch(() => ({ status: 200, body: { ok: true, reply: "Note", balance: 4000 } }));
+    const b = B.create(holder, () => {}, f, { storage: teachStorage(stored === undefined ? {} : { "victis.teachBrain": stored }) });
+    await b.ask("care.handoff", { log: "L", period: "P" });
+    assert.equal(f.calls[0].body.teach, expect, "stored " + stored);
+    assert.deepEqual(f.calls[0].body.input, { log: "L", period: "P" });
+  }
+});
+
+test("brain: the free start is thanked once and shown while some is left", async () => {
+  const holder = { settings: { aiKey: "vk_made_up", balance: 0 } };
+  let thanked = 0, givenNow = true;
+  const f = teachFetch(() => ({ status: 200, body: { ok: true, reply: "Note", balance: 0, taught: true, free: true, teachGift: { given: true, creditsLeft: 120000, centsLeft: 1.2, givenNow } } }));
+  const b = B.create(holder, () => {}, f, { storage: teachStorage({ "victis.teachBrain": "1" }), onGift: () => thanked++ });
+  await b.ask("care.handoff", { log: "L" });
+  givenNow = false;
+  await b.ask("care.handoff", { log: "L" });
+  assert.equal(thanked, 1);
+  assert.equal(B.freeStartText(holder.settings), "Free start left: 1.2¢");
+  holder.settings.teachGift.creditsLeft = 0;
+  assert.equal(B.freeStartText(holder.settings), "");
+});
+
+test("brain: turning teaching off deletes what was taught, and offline it's deleted before the next ask", async () => {
+  const holder = { settings: { aiKey: "vk_made_up", balance: 5000 } };
+  const storage = teachStorage();
+  let online = true;
+  const f = teachFetch((url) => (!online ? new TypeError("offline") : /\/ai\/teach$/.test(url) ? { status: 200, body: { deleted: 1 } } : { status: 200, body: { ok: true, reply: "Note" } }));
+  const b = B.create(holder, () => {}, f, { storage });
+  assert.equal(b.teachOn(), false, "off by default");
+  assert.deepEqual(await b.setTeach(true), { on: true, deleted: null });
+  assert.equal(f.calls.length, 0, "turning it on needs no server call");
+  assert.deepEqual(await b.setTeach(false), { on: false, deleted: true });
+  assert.equal(f.calls[0].method, "DELETE");
+  assert.equal(f.calls[0].url, "https://systems-api.victis.systems/api/ai/teach");
+  assert.equal(f.calls[0].headers.Authorization, "Key vk_made_up");
+
+  await b.setTeach(true);
+  online = false;
+  assert.deepEqual(await b.setTeach(false), { on: false, deleted: false });
+  assert.equal(b.teachOn(), false);
+  assert.equal(storage.getItem("victis.teachForgetPending"), "1");
+  online = true;
+  await b.ask("care.handoff", { log: "L" });
+  assert.deepEqual(f.calls.slice(2).map((c) => c.method + " " + c.url.split("/api")[1]), ["DELETE /ai/teach", "POST /ai/care.handoff"]);
+  assert.equal(f.calls[3].body.teach, undefined);
+  assert.equal(storage.getItem("victis.teachForgetPending"), null);
+});
+
+test("store: a backup without the AI key leaves the free start out too", () => {
+  const s = St.createStore("t-teach", memStorage());
+  s.data.settings.aiKey = "vk_made_up";
+  s.data.settings.teachGift = { given: true, creditsLeft: 1, centsLeft: 0 };
+  const plain = JSON.parse(s.backupText("Test"));
+  assert.equal(plain.data.settings.aiKey, "");
+  assert.equal(plain.data.settings.teachGift, undefined);
+});

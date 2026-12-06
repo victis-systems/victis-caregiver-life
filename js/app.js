@@ -11,9 +11,12 @@
   "use strict";
   var VC = window.VictisCare, U = VC.util, L = VC.log, S = VC.summary, I = VC.ice, C = VC.care, Y = VC.sync, Q = VC.qr, H = VC.handoff;
   var APP = "Caregiver Life";
-  var VERSION = "1.0.0";
+  var VERSION = "1.0.1";
   var store = VC.store.createStore("victis-caregiver-life", undefined, C.blank);
-  var brain = VC.brain.create({ get settings() { return store.data.settings; } }, save);
+  var brain = VC.brain.create({ get settings() { return store.data.settings; } }, save, null, {
+    onGift: function () { toast("Thanks for helping teach the Victis AI. You got 3¢ of free AI, one time."); },
+  });
+  var TEACH_TEXT = "Off unless you turn it on. When it's on, the care log with the names taken out that this app sends to the AI, and the hand-off note it gets back, are kept on the Victis server for up to a year to make the AI better. They're kept under an anonymous id, with no name, email, phone number or time of day. The first time you use AI with this on, you get 3¢ of free AI, one time only. Turn it off any time and everything this app taught is deleted right away.";
 
   var ui = {
     tab: "today", sheet: null, flash: null, busy: {}, logDays: 14, logFilter: "all",
@@ -613,11 +616,18 @@
     h += '<h2>AI blocks</h2><div class="card">' +
       '<p class="small" style="margin-top:0">Everything in this app works without the internet. The one paid part is the AI hand-off note, which uses AI blocks.</p>' +
       (typeof s.balance === "number" ? "<p><b>AI balance " + e(VC.brain.creditsText(s.balance)) + "</b></p>" : '<p class="soft small">No AI blocks added yet.</p>') +
+      (VC.brain.freeStartText(s) ? '<p class="faint">' + e(VC.brain.freeStartText(s)) + "</p>" : "") +
       '<label for="f-code">Add a block code</label>' +
       '<div class="row"><input type="text" id="f-code" autocomplete="off" autocapitalize="characters" placeholder="VB-XXXX-XXXX-XXXX-XXXX" style="flex:1;min-width:200px" />' +
       '<button class="btn primary" data-act="redeem"' + (ui.busy.redeem ? " disabled" : "") + ">" + (ui.busy.redeem ? "Adding…" : "Add") + "</button></div>" +
       (s.aiKey ? '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="balance">Check balance</button></div>' : "") +
       flashHtml("blocks") + "</div>";
+
+    h += '<h2>Help teach the Victis AI</h2><div class="card">' +
+      '<label class="switch" style="margin-top:0;font-size:1.125rem"><input type="checkbox" id="s-teach"' + (brain.teachOn() ? " checked" : "") + ' /> <b>Help teach the Victis AI</b></label>' +
+      '<p class="small" style="margin-bottom:0">' + e(TEACH_TEXT) + "</p>" +
+      (brain.forgetPending() ? '<p class="notice">It\'s off. What this app taught will be deleted the next time the app is online.</p>' : "") +
+      flashHtml("teach") + "</div>";
 
     h += '<h2>Backup</h2><div class="card"><p class="small" style="margin-top:0">The log lives on this phone and on the phones you hand off to. You can also save a backup file now and then. It holds health notes, so treat it like a medical record.</p>' +
       (d.entries.length ? '<p class="small faint">' + (s.lastBackup ? "Last backup " + e(U.fmtDay(s.lastBackup)) + "." : "No backup saved yet.") + "</p>" : "") +
@@ -635,7 +645,7 @@
 
     h += '<h2>About</h2><div class="card small">' +
       '<p style="margin-top:0">' + APP + " " + VERSION + " is a free Victis app. No account, no ads, no tracking, no server.</p>" +
-      "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The only thing ever sent online is the AI hand-off note, after you tap Send: the log for the period with the names taken out goes to the Victis AI server, which uses the Anthropic API to write the note. The Victis server doesn't keep it; it keeps only your AI block balance. Anthropic may keep requests for up to 30 days.</p>" +
+      "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The only thing ever sent online is the AI hand-off note, after you tap Send: the log for the period with the names taken out goes to the Victis AI server, which uses the Anthropic API to write the note. Unless you turn on Help teach the Victis AI, the Victis server doesn't keep it; it keeps only your AI block balance. With it on, what was sent and the note are kept there for up to a year under an anonymous id to make the AI better. Anthropic may keep requests for up to 30 days.</p>" +
       "<p>This app records what the family notes. It isn't medical advice and it doesn't decide doses. In an emergency, call your local emergency number.</p>" +
       '<p><a href="https://github.com/victis-systems/victis-caregiver-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0). QR codes made with qrcode-generator (MIT) and read with jsQR (Apache-2.0).</p></div>';
 
@@ -813,10 +823,10 @@
   }
   function aiSheet() {
     var input = aiInput(), s = data().settings;
-    var h = '<p class="small">This is everything that gets sent to the Victis AI server. No names: not ' + e(pname()) + "'s, not the family's, not the doctors'. The About card isn't sent. It comes back as a short note for the next person. The Victis server doesn't keep it.</p>";
+    var h = '<p class="small">This is everything that gets sent to the Victis AI server. No names: not ' + e(pname()) + "'s, not the family's, not the doctors'. The About card isn't sent. It comes back as a short note for the next person. " + (brain.teachOn() ? "Help teach the Victis AI is on, so what's sent and the note are kept on the Victis server for up to a year, under an anonymous id, to make the AI better." : "The Victis server doesn't keep it.") + "</p>";
     h += '<pre class="sent">' + e("Period: " + input.period + "\n\n" + input.log) + "</pre>";
     h += '<p class="faint">Names typed inside your own notes do go as written. Change a note in the Log first if you don\'t want it sent.</p>';
-    h += '<p class="small">It uses AI blocks: usually a few thousand credits. ' + (typeof s.balance === "number" ? "You have " + e(VC.brain.creditsText(s.balance)) + "." : "Add a block code under More first.") + "</p>";
+    h += '<p class="small">It uses AI blocks: usually a few thousand credits. ' + (typeof s.balance === "number" ? "You have " + e(VC.brain.creditsText(s.balance)) + "." : "Add a block code under More first.") + (VC.brain.freeStartText(s) ? " " + e(VC.brain.freeStartText(s)) + "." : "") + "</p>";
     h += '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="ai-send"' + (ui.busy.ai ? " disabled" : "") + ">" + (ui.busy.ai ? "Writing…" : "Send") + '</button><button class="btn ghost" data-act="close-sheet-btn">Cancel</button></div>';
     return h + flashHtml("ai-sheet");
   }
@@ -1132,7 +1142,7 @@
       render();
     }, function (err) {
       ui.busy.ai = false;
-      setFlash("ai-sheet", "error", err.outOfCredits ? "You're out of AI credits. Add a block code under More. Everything else keeps working." : err.message);
+      setFlash("ai-sheet", "error", err.outOfCredits && !err.teach ? "You're out of AI credits. Add a block code under More. Everything else keeps working." : err.message);
       render();
     });
   }
@@ -1350,7 +1360,7 @@
         askConfirm("This deletes every person, dose, note and appointment in this app on this phone. Phones you handed off to keep their copy.", "Delete everything", function () {
           var old = d.settings;
           store.wipe();
-          ["theme", "textSize", "aiKey", "balance", "myName"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
+          ["theme", "textSize", "aiKey", "balance", "teachGift", "myName"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
           data().settings.welcomed = false;
           ui.tab = "today";
           ui.result = null;
@@ -1424,6 +1434,16 @@
       renderSheetKeep();
     }
     if (t.id === "h-useai") { var n = aiNote(); if (n) { n.use = t.checked; save(); } }
+    if (t.id === "s-teach") {
+      ui.flash = null;
+      brain.setTeach(t.checked).then(function (r) {
+        if (!r.on) {
+          setFlash("teach", "ok", r.deleted === true ? "Turned off. Everything this app taught the Victis AI was deleted."
+            : r.deleted === false ? "Turned off. The Victis server couldn't be reached right now." : "Turned off.");
+        }
+        render();
+      });
+    }
   });
   document.addEventListener("input", function (ev) { if (ev.target.id === "h-word") ui.word = ev.target.value; });
 
@@ -1455,4 +1475,6 @@
   }, 60000);
 
   render();
+  // A delete of what this app taught that couldn't reach the server last time is tried again now.
+  brain.flushForget().then(function (ok) { if (ok && ui.tab === "more") render(); });
 })();
