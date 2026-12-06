@@ -75,6 +75,27 @@
     toastTimer = setTimeout(function () { t.hidden = true; toastUndo = null; }, undo ? 7000 : 3200);
   }
   function hideToast() { var t = document.getElementById("toast"); t.hidden = true; toastUndo = null; clearTimeout(toastTimer); }
+  /**
+   * Inside Victis Dev every app is a tab on one site and they all share one storage, so "Delete everything" is
+   * never offered there. window.__victisDevTab (true or false) overrides the check for tests.
+   */
+  function isDevTab() {
+    if (typeof window.__victisDevTab === "boolean") return window.__victisDevTab;
+    return location.hostname === "dev.victis.systems" && location.pathname.indexOf("/apps/") === 0;
+  }
+  /** Keeps an undo copy before a big delete. Returns it, or null after telling the person it couldn't be kept. */
+  function keepUndo(label, from) {
+    try { return store.snapshot(label, from); } catch (err) { toast(err.message); return null; }
+  }
+  /** Brings back the undo copy taken at `at` (an ISO time). */
+  function bringBack(at) {
+    var list = store.undoList(), i = -1;
+    list.forEach(function (x, j) { if (x.at === at && i < 0) i = j; });
+    if (i < 0) throw new Error("That undo copy isn't on this phone any more.");
+    store.undo(i);
+    ui.result = null;
+    applyLook();
+  }
   function native(plugin, method, args) {
     var cap = window.Capacitor;
     if (!cap || typeof cap.nativePromise !== "function" || !(cap.isNativePlatform && cap.isNativePlatform())) return null;
@@ -171,9 +192,11 @@
 
   // ---- Welcome ----------------------------------------------------------------------------------------------
   function viewWelcome() {
-    var s = data().settings;
+    var s = data().settings, undo = store.undoList()[0];
     return '<div class="welcome"><h1 class="hello" tabindex="-1" id="welcome-title">Welcome to Caregiver Life</h1>' +
       '<p class="soft">One care log for the family, handed from one person to the next.</p>' +
+      (undo ? '<div class="card small" id="welcome-undo"><p style="margin-top:0">Deleted by mistake? A copy of what was deleted (' + e(undo.label) + ", " + e(U.fmtDay(undo.at)) +
+        ') is kept on this phone for 30 days.</p><button class="btn" data-undo="0">Bring back what was deleted</button></div>' : "") +
       "<ol>" +
       '<li><span class="i" aria-hidden="true">💊</span><span><b>Medicines on time, never twice</b>Tap Given, Missed or Refused. It warns you if a dose was already given.</span></li>' +
       '<li><span class="i" aria-hidden="true">📝</span><span><b>Notes and appointments</b>Eating, sleep, a fall, what the doctor said, all in one place.</span></li>' +
@@ -203,7 +226,7 @@
     { id: "people", q: "Can I look after more than one person?", a: "<p>Yes. Under More, add them. The names show at the top so you can switch. Each hand-off is about one person.</p>" },
     { id: "about", q: "What is the About card?", a: "<p>What anyone helping should know: allergies, conditions, medicines, the doctor and who to call. It goes on every hand-off and the doctor's page.</p>" },
     { id: "ai", q: "What is the AI hand-off note, and what does it send?", a: "<p>It's optional and the only paid part. It reads the hand-off and writes a short note for the next person. It doesn't diagnose or suggest treatment. Before anything is sent, you see exactly what goes: the log for the period with the names taken out, the person's, the family's and the doctors'. The About card isn't sent.</p>" },
-    { id: "backup", q: "How do I keep the log safe?", a: "<p>Every hand-off leaves a copy on another phone. You can also save a backup under More now and then. It holds health notes, so treat it like a medical record.</p>" },
+    { id: "backup", q: "How do I keep the log safe?", a: "<p>Every hand-off leaves a copy on another phone. You can also save a backup under More now and then. It holds health notes, so treat it like a medical record.</p><p>If you tap Delete everything or remove a person, a copy stays on this phone only for 30 days. Bring it back under More, in Bring back what was deleted, or clear it there.</p>" },
     { id: "text", q: "Can I make the text bigger?", a: "<p>Yes. Under More, then Look, pick Large or Extra large. You can also pick light or dark there.</p>" },
   ];
   function helpList(open) {
@@ -629,6 +652,15 @@
       (brain.forgetPending() ? '<p class="notice">It\'s off. What this app taught will be deleted the next time the app is online.</p>' : "") +
       flashHtml("teach") + "</div>";
 
+    var undos = store.undoList();
+    if (undos.length) {
+      h += '<h2>Bring back what was deleted</h2><div class="card" id="undo-card"><p class="small" style="margin-top:0">A copy of what was deleted is kept on this phone only, for 30 days, so it can be brought back. It isn\'t in backups or hand-offs.</p><ul class="plain">' +
+        undos.map(function (x, i) {
+          return '<li class="spread"><span>' + e(x.label) + ' <span class="faint">' + e(U.fmtDay(x.at)) + '</span></span><button class="btn" data-undo="' + i + '">Bring it back</button></li>';
+        }).join("") + "</ul>" +
+        '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="undo-clear">Clear the undo copy</button></div>' + flashHtml("undo") + "</div>";
+    }
+
     h += '<h2>Backup</h2><div class="card"><p class="small" style="margin-top:0">The log lives on this phone and on the phones you hand off to. You can also save a backup file now and then. It holds health notes, so treat it like a medical record.</p>' +
       (d.entries.length ? '<p class="small faint">' + (s.lastBackup ? "Last backup " + e(U.fmtDay(s.lastBackup)) + "." : "No backup saved yet.") + "</p>" : "") +
       '<div class="row"><button class="btn" data-act="export">Save a backup</button><button class="btn ghost" data-act="import">Restore from a backup</button></div>' +
@@ -646,12 +678,13 @@
     h += '<h2>About</h2><div class="card small">' +
       '<p style="margin-top:0">' + APP + " " + VERSION + " is a free Victis app. No account, no ads, no tracking, no server.</p>" +
       "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The only thing ever sent online is the AI hand-off note, after you tap Send: the log for the period with the names taken out goes to the Victis AI server, which uses the Anthropic API to write the note. Unless you turn on Help teach the Victis AI, the Victis server doesn't keep it; it keeps only your AI block balance. With it on, what was sent and the note are kept there for up to a year under an anonymous id to make the AI better. Anthropic may keep requests for up to 30 days.</p>" +
+      "<p>After Delete everything, a copy stays on this phone only for 30 days so it can be brought back from More. You can clear it there.</p>" +
       "<p>This app records what the family notes. It isn't medical advice and it doesn't decide doses. In an emergency, call your local emergency number.</p>" +
       '<p><a href="https://github.com/victis-systems/victis-caregiver-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0). QR codes made with qrcode-generator (MIT) and read with jsQR (Apache-2.0).</p></div>';
 
     if (p) h += '<div style="margin-top:18px"><button class="btn danger" data-act="person-remove">Remove ' + e(pname()) + " and their log from this phone</button></div>";
     if (s.aiKey) h += '<div style="margin-top:12px"><button class="btn danger" data-act="forget-key">Remove my AI key from this phone and the server</button></div>';
-    h += '<div style="margin-top:12px"><button class="btn danger" data-act="wipe">Delete everything in this app</button></div>';
+    if (!isDevTab()) h += '<div style="margin-top:12px"><button class="btn danger" data-act="wipe">Delete everything in this app</button></div>';
     return h;
   }
 
@@ -1096,6 +1129,9 @@
     if (!p) { closeSheet(); return; }
     var m = Y.matchPerson(d, p), into = m.exact ? "" : intoChoice(m);
     try {
+      // A hand-off that deletes things here keeps an undo copy of this phone's log first (tried on a copy).
+      var trial = Y.merge(JSON.parse(JSON.stringify(d)), JSON.parse(JSON.stringify(p)), into || null);
+      if (trial.removed && !keepUndo("What a hand-off from " + (p.by || "another phone") + " deleted")) return;
       var res = Y.merge(d, p, into || null);
       d.activePerson = res.personId;
       C.recordHandoff(d, { personId: res.personId, dir: "got", by: myName(), other: p.by, count: res.added + res.updated });
@@ -1169,7 +1205,10 @@
     var r = new FileReader();
     r.onload = function () {
       try {
-        store.restore(String(r.result), APP);
+        var text = String(r.result);
+        store.restore(text, APP, true); // checks the file without changing anything
+        if (store.hasContent() && !keepUndo("What was here before restoring a backup")) { render(); return; }
+        store.restore(text, APP);
         save();
         setFlash("backup", "ok", "Restored.");
       } catch (err) {
@@ -1183,7 +1222,7 @@
   function askConfirm(text, yes, run) { openSheet({ kind: "confirm", text: text, yes: yes, run: run }); }
 
   // ---- Events -----------------------------------------------------------------------------------------------
-  var CLICKABLE = "[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-dose],[data-welcome],[data-look],[data-help],[data-filter],[data-person],[data-rename],[data-med],[data-appt],[data-tag],[data-status],[data-ho],[data-into],[data-rmtime]";
+  var CLICKABLE = "[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-dose],[data-welcome],[data-look],[data-help],[data-filter],[data-person],[data-rename],[data-med],[data-appt],[data-tag],[data-status],[data-ho],[data-into],[data-rmtime],[data-undo]";
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest(CLICKABLE);
     if (!t || t.disabled) return;
@@ -1229,6 +1268,16 @@
     }
     if (t.hasAttribute("data-help")) { openSheet({ kind: "help", topic: t.getAttribute("data-help") }); return; }
     if (t.hasAttribute("data-person")) { d.activePerson = t.getAttribute("data-person"); save(); ui.result = null; ui.flash = null; render(); return; }
+    if (t.hasAttribute("data-undo")) {
+      var uc = store.undoList()[+t.getAttribute("data-undo")];
+      if (!uc) { render(); return; }
+      var hasNow = store.hasContent();
+      askConfirm("This brings back what was deleted: " + uc.label + " (" + U.fmtDay(uc.at) + ")." +
+        (hasNow ? " What's in the app now is kept as an undo copy, so it isn't lost." : ""), "Bring it back", function () {
+        try { bringBack(uc.at); setFlash("undo", "ok", "Brought back."); toast("Brought back"); } catch (err) { toast(err.message); }
+      });
+      return;
+    }
     if (t.hasAttribute("data-rename")) { openSheet({ kind: "person", personId: t.getAttribute("data-rename"), title: "Rename" }); return; }
     if (t.hasAttribute("data-filter")) { ui.logFilter = t.getAttribute("data-filter"); render(); return; }
     if (t.hasAttribute("data-range")) { keepWord(); ui.range = t.getAttribute("data-range"); render(); return; }
@@ -1286,7 +1335,8 @@
       case "go-receive": ui.tab = "handoff"; ui.ho = "receive"; render(); break;
       case "person-remove": {
         var rid = pid(), rn = pname();
-        askConfirm("This removes " + rn + " and everything written about them from this phone. Phones you handed off to keep their copy.", "Remove " + rn, function () {
+        askConfirm("This removes " + rn + " and everything written about them from this phone. Phones you handed off to keep their copy. A copy stays on this phone for 30 days, so you can bring it back from More.", "Remove " + rn, function () {
+          if (!keepUndo(rn + " and everything written about them")) return;
           C.removePerson(d, rid);
           if (d.aiNotes) delete d.aiNotes[rid];
           save();
@@ -1356,15 +1406,25 @@
       case "export": exportBackup(); break;
       case "import": { var fim = document.getElementById("f-import"); if (fim) fim.click(); break; }
       case "welcome-again": d.settings.welcomed = false; save(); render(); break;
+      case "undo-clear":
+        askConfirm("This deletes the undo copy from this phone. What was deleted can't be brought back after this.", "Clear the undo copy", function () {
+          store.clearUndo();
+          toast("Undo copy cleared");
+        });
+        break;
       case "wipe":
-        askConfirm("This deletes every person, dose, note and appointment in this app on this phone. Phones you handed off to keep their copy.", "Delete everything", function () {
-          var old = d.settings;
-          store.wipe();
+        if (isDevTab()) break; // never inside Victis Dev: every app there shares one storage
+        askConfirm("This deletes every person, dose, note and appointment in this app on this phone. Phones you handed off to keep their copy. A copy is kept on this phone for 30 days, so it can be brought back from More, and you can clear it there.", "Delete everything", function () {
+          if (isDevTab()) return;
+          var old = d.settings, kept;
+          try { kept = store.wipe("Everything in the app"); } catch (err) { toast(err.message); return; }
           ["theme", "textSize", "aiKey", "balance", "teachGift", "myName"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
           data().settings.welcomed = false;
           ui.tab = "today";
           ui.result = null;
           save();
+          if (kept) toast("Everything deleted", function () { try { bringBack(kept.at); } catch (err) { toast(err.message); } });
+          else toast("Everything deleted");
         });
         break;
     }

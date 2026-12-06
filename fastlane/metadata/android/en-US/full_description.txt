@@ -22,7 +22,7 @@ HANDING OFF
 
 NO TRACKING
 
-There's no account, no ads and no analytics. The log stays on the phones you hand it to. Victis can't see it.
+There's no account, no ads and no analytics. The log stays on the phones you hand it to. Victis can't see it. After Delete everything, an undo copy stays on this phone only, for 30 days; you can clear it under More.
 
 WORKS WITHOUT INTERNET
 

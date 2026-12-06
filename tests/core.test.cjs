@@ -223,3 +223,114 @@ test("store: a backup without the AI key leaves the free start out too", () => {
   assert.equal(plain.data.settings.aiKey, "");
   assert.equal(plain.data.settings.teachGift, undefined);
 });
+
+// ---- The undo copy kept before "Delete everything" and other big deletes ----------------------------------------
+function filled(mem, key) {
+  const st = St.createStore(key || "t-undo", mem || memStorage());
+  L.add(st.data, { kind: "note", text: "Made-up note one", at: at("2026-12-01", 9) });
+  L.add(st.data, { kind: "symptom", name: "Example ache", severity: 4, at: at("2026-12-02", 9) });
+  st.data.ice.me = { name: "Pat Example", allergies: "Example dust" };
+  st.data.settings.aiKey = "vk_secret_key";
+  st.data.settings.balance = 1234;
+  st.data.settings.teachGift = { given: true, creditsLeft: 5 };
+  st.data.settings.theme = "light";
+  st.save();
+  return st;
+}
+
+test("undo: delete everything, then bring it all back with this phone's AI key", () => {
+  const mem = memStorage();
+  const st = filled(mem);
+  const before = JSON.parse(JSON.stringify(st.data));
+  const kept = st.wipe("Everything in the app");
+  assert.ok(kept && kept.at && kept.label === "Everything in the app");
+  assert.equal(st.data.entries.length, 0);
+  st.data.settings.aiKey = "vk_new_key"; // the key on the phone now wins
+  st.save();
+  const list = st.undoList();
+  assert.equal(list.length, 1);
+  st.undo(0);
+  assert.deepEqual(st.data.entries, before.entries);
+  assert.deepEqual(st.data.ice, before.ice);
+  assert.equal(st.data.settings.theme, "light");
+  assert.equal(st.data.settings.aiKey, "vk_new_key");
+  // It was saved, and the copy that was used is gone (nothing was in the app, so no new copy was made).
+  assert.equal(St.createStore("t-undo", mem).data.entries.length, 2);
+  assert.equal(st.undoList().length, 0);
+});
+
+test("undo: bringing a copy back over new things keeps the new things as a copy", () => {
+  const st = filled();
+  st.wipe();
+  L.add(st.data, { kind: "note", text: "Written after the delete", at: at("2026-12-03", 9) });
+  st.undo(0);
+  assert.equal(st.data.entries.length, 2);
+  const list = st.undoList();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].data.entries[0].text, "Written after the delete");
+});
+
+test("undo: copies hold no AI key, balance or free start, at most 3, and not past 30 days", () => {
+  const mem = memStorage();
+  const st = filled(mem);
+  for (let i = 1; i <= 5; i++) {
+    L.add(st.data, { kind: "note", text: "note " + i, at: at("2026-12-03", 9) });
+    st.snapshot("Copy " + i);
+  }
+  const raw = mem.getItem("t-undo.undo");
+  assert.doesNotMatch(raw, /vk_secret_key/);
+  assert.doesNotMatch(raw, /1234|creditsLeft/);
+  const list = st.undoList();
+  assert.equal(list.length, St.UNDO_MAX);
+  assert.equal(St.UNDO_MAX, 3);
+  assert.deepEqual(list.map((x) => x.label), ["Copy 5", "Copy 4", "Copy 3"]);
+  list.forEach((x) => { assert.equal(x.data.settings.aiKey, ""); assert.ok(!("balance" in x.data.settings)); assert.ok(!("teachGift" in x.data.settings)); });
+  // 31 days on, they're gone, and gone from the phone too.
+  const later = new Date(Date.now() + 31 * 86400000);
+  assert.equal(st.undoList(later).length, 0);
+  assert.equal(mem.getItem("t-undo.undo"), null);
+  // An old copy written directly is dropped as well; a 29-day-old one stays.
+  mem.setItem("t-undo.undo", JSON.stringify([
+    { at: new Date(Date.now() - 29 * 86400000).toISOString(), label: "Recent", data: St.blank() },
+    { at: new Date(Date.now() - 31 * 86400000).toISOString(), label: "Old", data: St.blank() },
+  ]));
+  assert.deepEqual(st.undoList().map((x) => x.label), ["Recent"]);
+  st.clearUndo();
+  assert.equal(st.undoList().length, 0);
+  assert.equal(mem.getItem("t-undo.undo"), null);
+});
+
+test("undo: backups never hold the undo copy", () => {
+  const st = filled();
+  L.add(st.data, { kind: "note", text: "Deleted before the backup", at: at("2026-12-03", 9) });
+  st.snapshot("Something deleted");
+  st.data.entries = st.data.entries.filter((x) => x.text !== "Deleted before the backup");
+  const backup = st.backupText("Test App", false);
+  assert.doesNotMatch(backup, /Deleted before the backup|Something deleted|undo/i);
+  const parsed = JSON.parse(backup);
+  assert.deepEqual(Object.keys(parsed).sort(), ["app", "data", "kind", "savedAt"]);
+});
+
+test("undo: when the copy can't be kept, nothing is deleted", () => {
+  const mem = memStorage();
+  const st = filled(mem);
+  const full = { getItem: mem.getItem, removeItem: mem.removeItem, setItem: (k, v) => { if (k.endsWith(".undo")) throw new Error("QuotaExceededError"); mem.setItem(k, v); } };
+  const st2 = St.createStore("t-undo", full);
+  assert.throws(() => st2.wipe("Everything in the app"), /room on this phone/);
+  assert.equal(st2.data.entries.length, 2);
+  assert.throws(() => St.createStore("x", null).snapshot("Anything"), /nothing was deleted/);
+  // With nothing written, Delete everything needs no copy.
+  const empty = St.createStore("t-empty", memStorage());
+  assert.equal(empty.wipe(), null);
+  assert.equal(empty.undoList().length, 0);
+  assert.equal(st.data.entries.length, 2);
+});
+
+test("a part delete leaves the rest of the history", () => {
+  const st = filled();
+  const ids = st.data.entries.map((x) => x.id);
+  assert.ok(L.remove(st.data, ids[0]));
+  assert.deepEqual(st.data.entries.map((x) => x.id), [ids[1]]);
+  assert.equal(st.data.ice.me.name, "Pat Example");
+  assert.equal(st.undoList().length, 0); // one entry has its own Undo; no whole copy needed
+});
