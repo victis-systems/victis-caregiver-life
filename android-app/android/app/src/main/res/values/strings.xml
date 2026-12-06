@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Caregiver Life</string>
+    <string name="title_activity_main">Caregiver Life</string>
+    <string name="package_name">systems.victis.caregiverlife</string>
+    <string name="custom_url_scheme">systems.victis.caregiverlife</string>
+    <string name="file_saved">Saved</string>
+    <string name="file_not_saved">Couldn\'t save the file</string>
+</resources>

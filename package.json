@@ -1,0 +1,16 @@
+{
+  "name": "victis-caregiver-life-tests",
+  "private": true,
+  "description": "Tests and tools for Caregiver Life. Not part of the app; nothing here ships except the two QR libraries copied into lib/.",
+  "scripts": {
+    "test": "node --test tests/core.test.cjs tests/care.test.cjs",
+    "test:browser": "playwright test",
+    "vendor": "node scripts/vendor-libs.mjs",
+    "vendor:check": "node scripts/vendor-libs.mjs --check"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "jsqr": "1.4.0",
+    "qrcode-generator": "2.0.4"
+  }
+}

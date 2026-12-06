@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Caregiver Life: themed (monochrome) icon, the heart with the arrows cut out. Drawn to match scripts/make-icons.mjs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillType="evenOdd"
+        android:pathData="M54.0,71.3 L40.0,57.3 A9.9,9.9 0 0,1 54.0,43.3 A9.9,9.9 0 0,1 68.0,57.3 Z M47.73,50.57 L56.97,50.57 L56.97,49.05 L60.6,51.69 L56.97,54.33 L56.97,52.81 L47.73,52.81 Z M60.27,57.17 L51.03,57.17 L51.03,55.65 L47.4,58.29 L51.03,60.93 L51.03,59.41 L60.27,59.41 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

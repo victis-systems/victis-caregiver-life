@@ -1,0 +1,14 @@
+{
+  "name": "Caregiver Life",
+  "short_name": "Caregiver",
+  "description": "One care log for the family: medicines given, appointments and notes, handed to the next person by QR code or a printed sheet.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0A0A0F",
+  "theme_color": "#0A0A0F",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

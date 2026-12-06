@@ -1,0 +1,43 @@
+Caregiver Life is one shared log for the family looking after someone: medicines given, appointments, and notes about how the day went. When it's someone else's turn, you hand the log to their phone with QR codes, a printed sheet or a file. There's no account, no server and no tracking, and everything works without the internet.
+
+WHAT YOU DO IN IT
+
+• Today shows the medicines in time order. Tap Given, Missed or Refused. A dose turns orange when it's more than an hour late.
+• Before a dose is given twice, the app says when the last one was given and by who, so nobody doubles up.
+• Medicines given only when needed keep the gap the label asks for, like at least 6 hours apart.
+• Write notes as things happen: eating and drinking, sleep, pain, a fall, mood, bathroom. Mark the ones the next person must see.
+• Log symptoms (0 to 10), mood, and questions for the doctor.
+• Keep appointments with who, where, why and who's driving. Afterwards, write down how it went. Print a page to take to the doctor.
+• Look after more than one person, each with their own log.
+• An About card for each person: allergies, conditions, medicines and who to call.
+• Easy to read: large and extra large text, a light or dark look, help on every screen, and Undo. Works with screen readers.
+
+HANDING OFF
+
+• Show the codes: the other phone scans them with its camera. A long log becomes a few codes that change by themselves.
+• Print the hand-off sheet: what needs attention, today's doses, coming appointments, recent notes, and the codes, so the next person can scan the paper.
+• Save as a file and send it however you like. A computer can open it too.
+• Lock it with a word, and only someone who knows the word can read it.
+• Nothing is lost when a log comes back: new entries are added and the newer change wins, so the family can pass it back and forth.
+
+NO TRACKING
+
+There's no account, no ads and no analytics. The log stays on the phones you hand it to. Victis can't see it.
+
+WORKS WITHOUT INTERNET
+
+The log, hand-offs, printing, the About card and backups never use the internet. The camera is used only while you scan codes, and nothing it sees is kept.
+
+NON-FREE NETWORK SERVICES
+
+One optional feature uses the internet: "Hand-off note" on the Hand off tab. It is paid with AI blocks; everything else is free and works without it.
+• What goes to the server, only after you tap Send: the hand-off as plain text, which the app shows you on that screen first (medicines and doses, notes, symptoms, mood, questions and appointment times for the dates you picked). Names are left out: not the person's, not the family's, not the doctor's, and no addresses, phone numbers or About card. Notes go as you typed them. The app also sends a random AI key so the server can count your AI blocks; it isn't tied to your name or email.
+• Where it goes: the Victis AI server (systems-api.victis.systems), which is not open source. It passes the text to the Anthropic API to write the reply; the Victis server doesn't keep the text, and Anthropic may keep requests for up to 30 days.
+• What comes back: a short note for the next person about the week. It never diagnoses, names causes or suggests treatment or medicine changes.
+Victis built and tuned this server over a year and a half, which is why it isn't free to run.
+
+FREE
+
+Caregiver Life is free. The only paid part is the optional hand-off note, with AI blocks that never expire.
+
+Caregiver Life records what the family notes. It doesn't decide doses and it doesn't give medical advice. Always follow the label and the doctor. In an emergency, call your local emergency number.
