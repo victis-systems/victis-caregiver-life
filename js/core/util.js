@@ -12,7 +12,16 @@
   function pad(n) { return (n < 10 ? "0" : "") + n; }
 
   /** A Date from an ISO string or a Date. */
-  function toDate(v) { return v instanceof Date ? new Date(v.getTime()) : new Date(v); }
+  // A bare "YYYY-MM-DD" day is that local day: new Date("2026-12-06") would be midnight UTC, which west of London is
+  // still the day before (a hand-off for Nov 6 to Dec 4 read "Nov 5 to Dec 3").
+  function toDate(v) {
+    if (v instanceof Date) return new Date(v.getTime());
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+      var p = v.split("-");
+      return new Date(+p[0], +p[1] - 1, +p[2]);
+    }
+    return new Date(v);
+  }
 
   /** The local calendar day as "YYYY-MM-DD". */
   function dayKey(v) {
