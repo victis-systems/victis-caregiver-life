@@ -16,14 +16,20 @@ android {
         }
     }
     // Release signing, only when android-app/android/keystore.properties exists
-    // on your own machine (git ignores it). See BUILD.md.
-    def keystorePropsFile = rootProject.file("keystore.properties")
+    // on your own machine (git ignores it), or the file named by the
+    // VICTIS_KEYSTORE_PROPERTIES environment variable (storeFile relative to
+    // that file), so the key can live outside the repo. See BUILD.md.
+    def keystorePropsPath = System.getenv("VICTIS_KEYSTORE_PROPERTIES")
+    def keystorePropsFile = keystorePropsPath ? file(keystorePropsPath) : rootProject.file("keystore.properties")
+    if (keystorePropsPath && !keystorePropsFile.exists()) {
+        throw new GradleException("VICTIS_KEYSTORE_PROPERTIES points to ${keystorePropsFile}, which doesn't exist.")
+    }
     if (keystorePropsFile.exists()) {
         def keystoreProps = new Properties()
         keystorePropsFile.withInputStream { keystoreProps.load(it) }
         signingConfigs {
             release {
-                storeFile file(keystoreProps["storeFile"])
+                storeFile keystorePropsFile.parentFile.toPath().resolve(keystoreProps["storeFile"].toString()).toFile()
                 storePassword keystoreProps["storePassword"]
                 keyAlias keystoreProps["keyAlias"]
                 keyPassword keystoreProps["keyPassword"]
