@@ -65,7 +65,7 @@
       /** The backup file's text. The AI key is left out unless asked for, so a shared backup can't spend blocks. */
       backupText: function (app, withKey) {
         var copy = JSON.parse(JSON.stringify(data));
-        if (!withKey) copy.settings.aiKey = "";
+        if (!withKey) { copy.settings.aiKey = ""; delete copy.settings.teachGift; }
         return JSON.stringify({ app: app, kind: "victis-care-backup", savedAt: new Date().toISOString(), data: copy }, null, 2);
       },
       /** Replaces the data with a backup file's. Throws a plain sentence when it isn't one. */

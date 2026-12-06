@@ -1,0 +1,1 @@
+New switch on the More tab: Help teach the Victis AI. It's off by default. Turn it on and the hand-off text with names taken out, and the AI's note, are kept on the Victis server for up to a year to improve it, with a one-time 3¢ free start. Turn it off and they're deleted.
