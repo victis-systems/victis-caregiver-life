@@ -4,7 +4,8 @@
  * Tabs: Today (doses due, appointments, quick notes), Log (everything written down, by who), Hand off (give the log to
  * the next family member as QR codes, a printed sheet or a file, with a fill-in-the-blank shift write-up, or receive
  * one), More (people, medicines, About card, backup, look, help).
- * Everything lives on the phone in localStorage. There is no server, no account and no network call of any kind.
+ * Everything lives on the phone in localStorage. There is no server and no account. The only network call is Report
+ * a bug on More (js/victis-report-bug.js), only when the person taps Send.
  */
 (function () {
   "use strict";
@@ -643,7 +644,7 @@
       '<p class="small">Light or dark</p>' + choiceChips("Light or dark", THEMES, s.theme || "dark") + "</div>";
 
     h += '<h2>Help</h2><div class="card">' + helpList("") +
-      '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button></div></div>';
+      '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button><button class="btn ghost" data-act="report-bug">Report a bug</button></div></div>';
 
     var undos = store.undoList();
     if (undos.length) {
@@ -670,7 +671,8 @@
 
     h += '<h2>About</h2><div class="card small">' +
       '<p style="margin-top:0">' + APP + " " + VERSION + " is a free Victis app. No account, no ads, no tracking, no server.</p>" +
-      "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The app never uses the internet: the shift write-up is written on this phone from the blanks you fill in.</p>" +
+      "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The shift write-up is written on this phone from the blanks you fill in.</p>" +
+      "<p>The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. Report a bug sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online.</p>" +
       "<p>After Delete everything, a copy stays on this phone only for 30 days so it can be brought back from More. You can clear it there.</p>" +
       "<p>This app records what the family notes. It isn't medical advice and it doesn't decide doses. In an emergency, call your local emergency number.</p>" +
       '<p><a href="https://github.com/victis-systems/victis-caregiver-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0). QR codes made with qrcode-generator (MIT) and read with jsQR (Apache-2.0).</p></div>';
@@ -1413,6 +1415,7 @@
       case "export": exportBackup(); break;
       case "import": { var fim = document.getElementById("f-import"); if (fim) fim.click(); break; }
       case "welcome-again": d.settings.welcomed = false; save(); render(); break;
+      case "report-bug": if (window.VictisReportBug) window.VictisReportBug.open(); break;
       case "undo-clear":
         askConfirm("This deletes the undo copy from this phone. What was deleted can't be brought back after this.", "Clear the undo copy", function () {
           store.clearUndo();
@@ -1521,13 +1524,15 @@
 
   /** Android's back button (and Escape): close the top thing first. Returns true when it handled it. */
   window.caregiverBack = function () {
+    // The Report a bug screen sits on top of everything: Back closes it first (it closes on Escape).
+    if (document.querySelector(".vrb-back")) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); return true; }
     if (ui.sheet) { closeSheet(); return true; }
     if (ui.qr) { closeQr(); render(); return true; }
     if (ui.scan) { closeScan(); render(); return true; }
     if (welcomed() && ui.tab !== "today") { ui.tab = "today"; render(); return true; }
     return false;
   };
-  window.addEventListener("keydown", function (ev) { if (ev.key === "Escape") window.caregiverBack(); });
+  window.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !ev.defaultPrevented) window.caregiverBack(); });
   // The camera stops when the app goes to the background, and Today refreshes when it comes back.
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
@@ -1552,4 +1557,6 @@
     if (raw && /"(aiKey|teachGift|aiNotes)"/.test(raw)) save();
   } catch (err) { /* no storage: nothing to tidy */ }
   render();
+  // Report a bug (More, under Help): sends only on Send; one written offline waits on the phone and goes when it's back online.
+  if (window.VictisReportBug) window.VictisReportBug.init({ app: "victis-caregiver-life", name: APP, version: VERSION });
 })();

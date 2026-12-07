@@ -1,1 +1,2 @@
 android.permission.CAMERA
+android.permission.INTERNET

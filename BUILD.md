@@ -7,7 +7,7 @@ The Android app lives in `android-app/`. It wraps the web app (`index.html` and 
 | App ID (package name) | `systems.victis.caregiverlife` |
 | Target and compile SDK | Android 16 (API 36) |
 | Minimum Android version | 7.0 (API 24) |
-| Permissions | `CAMERA` (only while scanning hand-off codes). No `INTERNET`: the manifest removes it, so the app can't reach the network. |
+| Permissions | `INTERNET` (Report a bug only, when the person taps Send), `CAMERA` (only while scanning hand-off codes) |
 
 ## What you need
 
@@ -35,8 +35,8 @@ Open `index.html` in any browser. Everything works offline. To move a log betwee
 
 ## Checks on every pull request
 
-- **Tests**: `npm run vendor:check` (the QR libraries match their pinned versions), `npm test` (the core in Node, including the shift write-up and a check that nothing calls the network) and `npm run test:browser` (Playwright at phone width; every request to the internet is blocked and fails the test).
-- **Android debug build**: builds a debug APK and an unsigned release bundle, checks the permissions against `android-app/allowed-permissions.txt` (only the camera; the APK must not ask for internet), then opens the APK on a silent emulator (`-noaudio`) to check the page loads and Back sends the app to the background. The APK, a screenshot and the log are attached to the run.
+- **Tests**: `npm run vendor:check` (the QR libraries match their pinned versions), `npm test` (the core in Node, including the shift write-up and a check that nothing but the Report a bug kit calls the network) and `npm run test:browser` (Playwright at phone width; every request to the internet is blocked and fails the test, and Report a bug's test fakes the intake with `page.route`).
+- **Android debug build**: builds a debug APK and an unsigned release bundle, checks the permissions against `android-app/allowed-permissions.txt` (the camera, and internet only for Report a bug), then opens the APK on a silent emulator (`-noaudio`) to check the page loads and Back sends the app to the background. The APK, a screenshot and the log are attached to the run.
 - **F-Droid check**: `.github/fdroid/fdroid-check.py`, the Victis F-Droid standard (`.github/fdroid/F-DROID.md`).
 
 ## Icons
@@ -45,7 +45,7 @@ Open `index.html` in any browser. Everything works offline. To move a log betwee
 
 ## F-Droid listing
 
-F-Droid reads the listing from `fastlane/metadata/android/en-US/`. Each release needs a `changelogs/<versionCode>.txt` and a git tag such as `v1.0.0`, because F-Droid builds from the tag. The app uses no network service, so the F-Droid metadata needs no anti-features.
+F-Droid reads the listing from `fastlane/metadata/android/en-US/`. Each release needs a `changelogs/<versionCode>.txt` and a git tag such as `v1.0.0`, because F-Droid builds from the tag. The only network use is Report a bug. The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. The bug intake isn't open source, so the listing keeps a short NON-FREE NETWORK SERVICES section for it, and the recipe keeps `AntiFeatures: NonFreeNet`.
 
 ## Signed release
 

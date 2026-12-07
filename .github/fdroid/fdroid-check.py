@@ -27,6 +27,8 @@ permission is FIX there, not NOTE. The one exception is a Life app with an AI bl
 .github/fdroid/ai-blocks file (one line naming what goes online) makes its internet permission a NOTE,
 and then its F-Droid description must carry the Non-Free Network disclosure (a "NON-FREE NETWORK" section),
 or that is FIX. Google sign-in is FIX in every app: no Google at all.
+A Life app that ships the Report a bug screen (victis-report-bug.js in the repo root or in js/) gets its internet
+permission as a NOTE too, because sending a bug report the person writes is its only use.
 
 With --baseline (the workflow passes the pull request's base commit), a FIX that is already on the base
 branch is listed as "already on main" and doesn't fail the check. So a pull request fails only on problems
@@ -98,7 +100,10 @@ def find_line(text, idx):
     return text.count("\n", 0, idx) + 1
 
 
-def scan_text(rel, text, findings, life, where="", ai_blocks=False):
+# Derek, 2026-12-07: "add the internet permission and say internet permission is optional for all these apps. It only
+# is ever needed for you to send us a bug report". "The bug report can reach Cloudflare and go to the servers there,
+# but what I don't want is I don't want them to use our storage. They can use our bug report."
+def scan_text(rel, text, findings, life, where="", ai_blocks=False, report_bug=False):
     for n, line in enumerate(text.splitlines(), 1):
         line_l = line[:4000]
         for level, label, rx in RULES:
@@ -114,6 +119,8 @@ def scan_text(rel, text, findings, life, where="", ai_blocks=False):
                 label = SIGNIN + " (no Google at all: paid apps use the phone key, Life apps have no accounts)"
             if label.startswith("Uses the internet") and life and ai_blocks:
                 label = "Uses the internet for its AI block only (.github/fdroid/ai-blocks; the description must say what goes to the server)"
+            elif label.startswith("Uses the internet") and life and report_bug:
+                label = "Internet permission in a Life app, only to send a bug report (declare it in the listing)"
             elif label.startswith("Uses the internet") and life:
                 level, label = "FIX", "Internet permission in a Life app (Life apps keep everything on the phone, unless .github/fdroid/ai-blocks declares an AI block)"
             start = max(0, m.start() - 40)
@@ -135,6 +142,7 @@ def check(root, name=None):
     name = name or os.path.basename(root)
     life = is_life(name)
     ai_blocks = os.path.isfile(os.path.join(root, ".github", "fdroid", "ai-blocks"))
+    report_bug = any(os.path.isfile(os.path.join(root, d, "victis-report-bug.js")) for d in ("", "js"))
     findings, files = [], 0
     has_android = False
     for dp, dns, fns in os.walk(root):
@@ -164,13 +172,13 @@ def check(root, name=None):
                 findings.append({"level": "NOTE", "what": "Minified library (name its project and version; the Android build should take it from npm)",
                                  "file": rel, "line": 0, "text": ""})
                 continue
-            scan_text(rel, text, findings, life, ai_blocks=ai_blocks)
+            scan_text(rel, text, findings, life, ai_blocks=ai_blocks, report_bug=report_bug)
             for m in re.finditer(r"APP_B64\s*=\s*['\"]([A-Za-z0-9+/=]{100,})['\"]", text):
                 try:
                     inner = base64.b64decode(m.group(1)).decode("utf-8", "replace")
                 except Exception:
                     continue
-                scan_text(rel, inner, findings, life, where=" (inside APP_B64)", ai_blocks=ai_blocks)
+                scan_text(rel, inner, findings, life, where=" (inside APP_B64)", ai_blocks=ai_blocks, report_bug=report_bug)
 
     not_for = os.path.join(root, ".github", "fdroid", "not-for-fdroid")
     published = not os.path.isfile(not_for)

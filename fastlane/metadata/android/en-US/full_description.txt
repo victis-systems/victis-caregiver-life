@@ -27,7 +27,11 @@ There's no account, no ads and no analytics. The log stays on the phones you han
 
 WORKS WITHOUT INTERNET
 
-The app never uses the internet: not for the log, the shift write-up, hand-offs, printing, the About card or backups. It doesn't even ask for internet access. The camera is used only while you scan codes, and nothing it sees is kept.
+The log, the shift write-up, hand-offs, printing, the About card and backups all work with no internet. The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. The camera is used only while you scan codes, and nothing it sees is kept.
+
+NON-FREE NETWORK SERVICES
+
+Report a bug sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online. The intake is not open source; it removes email addresses, links and long numbers and doesn't keep who sent it. Nothing else in the app goes online.
 
 FREE
 

@@ -411,12 +411,15 @@ test("writeup: an older hand-off (no write-ups) still merges, and older data ope
   assert.equal(d.writeups.length, 0);
 });
 
-test("no network: nothing in the app calls fetch, XHR, beacons, sockets or a server", () => {
+test("no network but Report a bug: nothing else in the app calls fetch, XHR, beacons, sockets or a server", () => {
   const fs = require("node:fs");
   const root = path.join(__dirname, "..");
-  const files = ["index.html", ...fs.readdirSync(path.join(root, "js")).filter((f) => f.endsWith(".js")).map((f) => "js/" + f),
+  // The Report a bug kit (an unchanged copy of the shared kit) is the one thing that goes online, and only to the bug intake.
+  const kit = fs.readFileSync(path.join(root, "js", "victis-report-bug.js"), "utf8");
+  assert.deepEqual([...new Set(kit.match(/https?:\/\/[a-z0-9.-]+/gi))], ["https://bugs.victis.systems"]);
+  const files = ["index.html", ...fs.readdirSync(path.join(root, "js")).filter((f) => f.endsWith(".js") && f !== "victis-report-bug.js").map((f) => "js/" + f),
     ...fs.readdirSync(path.join(root, "js", "core")).map((f) => "js/core/" + f)];
-  const bad = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource|importScripts|https?:\/\/(?!www\.w3\.org\/2000\/svg|www\.youtube\.com\/results|dollardonationclub\.com\/|github\.com\/victis-systems\/)/;
+  const bad = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource|importScripts|https?:\/\/(?!www\.w3\.org\/2000\/svg|www\.youtube\.com\/results|dollardonationclub\.com\/|github\.com\/victis-systems\/|bugs\.victis\.systems")/;
   for (const f of files) {
     const lines = fs.readFileSync(path.join(root, f), "utf8").split("\n");
     lines.forEach((l, i) => assert.ok(!bad.test(l), f + ":" + (i + 1) + " " + l.trim().slice(0, 100)));
@@ -427,11 +430,12 @@ test("no network: nothing in the app calls fetch, XHR, beacons, sockets or a ser
   const calls = android.split("\n").filter((l) => /\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket/.test(l));
   assert.deepEqual(calls.map((l) => l.trim()), ["fetch(href).then(function (r) { return r.blob(); })"]);
   assert.match(android, /if \(href\.indexOf\("blob:"\) === 0\) \{\s*blob = blobs\.get\(href\) \|\| null;\s*if \(!blob\) \{\s*fetch\(href\)/);
-  // No internet permission, and no native HTTP.
+  // Internet only for Report a bug, and no native HTTP.
   const manifest = fs.readFileSync(path.join(root, "android-app", "android", "app", "src", "main", "AndroidManifest.xml"), "utf8");
-  assert.match(manifest, /<uses-permission android:name="android\.permission\.INTERNET" tools:node="remove" \/>/);
-  assert.doesNotMatch(manifest.replace(/<!--[\s\S]*?-->/g, ""), /<uses-permission android:name="android\.permission\.INTERNET" \/>/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, "android-app", "allowed-permissions.txt"), "utf8"), /INTERNET/);
+  assert.match(manifest.replace(/<!--[\s\S]*?-->/g, ""), /<uses-permission android:name="android\.permission\.INTERNET" \/>/);
+  assert.match(manifest, /only to send a bug report/);
+  assert.match(fs.readFileSync(path.join(root, "android-app", "allowed-permissions.txt"), "utf8"), /^android\.permission\.INTERNET\r?$/m);
   assert.ok(!("CapacitorHttp" in (JSON.parse(fs.readFileSync(path.join(root, "android-app", "capacitor.config.json"), "utf8")).plugins || {})));
-  assert.match(fs.readFileSync(path.join(root, "index.html"), "utf8"), /Content-Security-Policy" content="connect-src 'self' blob: data:"/);
+  // The page may reach only itself and the bug intake.
+  assert.match(fs.readFileSync(path.join(root, "index.html"), "utf8"), /Content-Security-Policy" content="connect-src 'self' blob: data: https:\/\/bugs\.victis\.systems"/);
 });

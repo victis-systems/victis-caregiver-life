@@ -12,14 +12,19 @@ Everything you put in the app: the people you look after, medicines and doses, n
 
 A hand-off goes straight from you to the next person: QR codes on your screen, a printed sheet, or a file you send. It carries the shift write-ups too. It never passes through Victis. Without a lock word, anyone who has the codes, the sheet or the file can read the log in it. With a lock word, it's encrypted on your phone (AES-GCM, with a key made from the word) and only someone who knows the word can open it.
 
-## Nothing goes online
+## Nothing else goes online
 
-The app makes no network requests at all, and the Android app doesn't have the internet permission. The shift write-up is written on your phone from the blanks you fill in and what's in the log, by fixed templates: no AI and no server. It only states what was entered and logged, and never decides doses or gives medical advice.
+The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. The care log, hand-offs and shift write-ups never go online. The shift write-up is written on your phone from the blanks you fill in and what's in the log, by fixed templates: no AI and no server. It only states what was entered and logged, and never decides doses or gives medical advice.
 
 Older versions had an optional AI hand-off note. It's gone. When this version opens, it deletes the AI key, balance and old AI notes from the phone.
 
+## Report a bug
+
+"Report a bug" on the More tab, under Help, shows exactly what will be sent before you send it. Report a bug sends your words, the app version and the Android version to the Victis bug intake (`bugs.victis.systems`), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online. No name, email, care notes or anything else from the log goes with it. The intake removes email addresses, links and long numbers from the words, doesn't keep who sent it, and passes the report on to the people who fix the app.
+
 ## Permissions
 
+- **Internet**: optional, and only for Report a bug above.
 - **Camera**: only while you scan another phone's hand-off codes. Nothing is recorded or kept.
 
 ## Links

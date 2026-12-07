@@ -70,10 +70,11 @@ jobs:
             echo "::error::The APK asks for a permission that isn't in android-app/allowed-permissions.txt."
             exit 1
           fi
-          # Internet is allowed only for an app with an AI block (.github/fdroid/ai-blocks), which must
-          # still work fully offline without it. See .github/fdroid/F-DROID.md, rule 4.
-          if grep -q "android.permission.INTERNET" permissions.txt && [ ! -f .github/fdroid/ai-blocks ]; then
-            echo "::error::The APK asks for internet access. These apps must work with none."
+          # Internet is allowed only for Report a bug (js/victis-report-bug.js), and the app must still
+          # work fully offline without it. Derek, 2026-12-07: "add the internet permission and say internet
+          # permission is optional for all these apps. It only is ever needed for you to send us a bug report".
+          if grep -q "android.permission.INTERNET" permissions.txt && [ ! -f js/victis-report-bug.js ]; then
+            echo "::error::The APK asks for internet access, and the only thing allowed to use it is Report a bug."
             exit 1
           fi
           "$AAPT2" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label):"

@@ -3,15 +3,21 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      No internet. The log, the shift write-up, hand-offs (codes, printed sheet,
-        file), printing, the About card and backups all work on the phone. The
-        INTERNET line below strips it if a library (Capacitor) tries to add it.
+      Internet is used only to send a bug report the person writes (Report a bug
+        on More, and only when they tap Send): their words, the app version and
+        the Android version go to the Victis bug intake at
+        https://bugs.victis.systems/report. Nothing else in the app goes online.
+        The log, the shift write-up, hand-offs (codes, printed sheet, file),
+        printing, the About card and backups all work on the phone.
+        Derek, 2026-12-07: "add the internet permission and say internet
+        permission is optional for all these apps. It only is ever needed for
+        you to send us a bug report".
       CAMERA is asked for only when the person taps "Scan with the camera" to read
         another phone's hand-off codes. Nothing is recorded or kept; the picture
         never leaves the phone.
       Links (videos, the donation page) open in the phone's own browser.
     -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
