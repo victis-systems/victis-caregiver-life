@@ -2,21 +2,16 @@
  * Caregiver Life: the screens. Plain JavaScript, no build step. The only libraries are the two QR ones in lib/.
  *
  * Tabs: Today (doses due, appointments, quick notes), Log (everything written down, by who), Hand off (give the log to
- * the next family member as QR codes, a printed sheet or a file, or receive one), More (people, medicines, About card,
- * AI blocks, backup, look, help).
- * Everything lives on the phone in localStorage. There is no server and no account. The only network call is the
- * optional AI hand-off note, after a tap that shows exactly what will be sent (no names).
+ * the next family member as QR codes, a printed sheet or a file, with a fill-in-the-blank shift write-up, or receive
+ * one), More (people, medicines, About card, backup, look, help).
+ * Everything lives on the phone in localStorage. There is no server, no account and no network call of any kind.
  */
 (function () {
   "use strict";
-  var VC = window.VictisCare, U = VC.util, L = VC.log, S = VC.summary, I = VC.ice, C = VC.care, Y = VC.sync, Q = VC.qr, H = VC.handoff;
+  var VC = window.VictisCare, U = VC.util, L = VC.log, S = VC.summary, I = VC.ice, C = VC.care, Y = VC.sync, Q = VC.qr, H = VC.handoff, W = VC.writeup;
   var APP = "Caregiver Life";
-  var VERSION = "1.0.1";
+  var VERSION = "1.1.0";
   var store = VC.store.createStore("victis-caregiver-life", undefined, C.blank);
-  var brain = VC.brain.create({ get settings() { return store.data.settings; } }, save, null, {
-    onGift: function () { toast("Thanks for helping teach the Victis AI. You got 3¢ of free AI, one time."); },
-  });
-  var TEACH_TEXT = "Off unless you turn it on. When it's on, the care log with the names taken out that this app sends to the AI, and the hand-off note it gets back, are kept on the Victis server for up to a year to make the AI better. They're kept under an anonymous id, with no name, email, phone number or time of day. The first time you use AI with this on, you get 3¢ of free AI, one time only. Turn it off any time and everything this app taught is deleted right away.";
 
   var ui = {
     tab: "today", sheet: null, flash: null, busy: {}, logDays: 14, logFilter: "all",
@@ -25,6 +20,7 @@
     scan: null, // { col, status, error, needWord } while receiving
     incoming: null, // a hand-off read and waiting to be added
     result: null, // what the last receive added
+    wuDraft: null, // { personId, choices, texts } a shift write-up closed before it was saved
   };
   var scanner = null, scanVideo = null, qrTimer = null;
 
@@ -225,7 +221,7 @@
     { id: "receive", q: "What happens when I receive a hand-off?", a: "<p>Nothing on your phone is lost. New notes, doses and appointments are added. If both phones changed the same thing, the newer change wins. If the other phone deleted something, it's deleted here too. You see what was added once it's done.</p>" },
     { id: "people", q: "Can I look after more than one person?", a: "<p>Yes. Under More, add them. The names show at the top so you can switch. Each hand-off is about one person.</p>" },
     { id: "about", q: "What is the About card?", a: "<p>What anyone helping should know: allergies, conditions, medicines, the doctor and who to call. It goes on every hand-off and the doctor's page.</p>" },
-    { id: "ai", q: "What is the AI hand-off note, and what does it send?", a: "<p>It's optional and the only paid part. It reads the hand-off and writes a short note for the next person. It doesn't diagnose or suggest treatment. Before anything is sent, you see exactly what goes: the log for the period with the names taken out, the person's, the family's and the doctors'. The About card isn't sent.</p>" },
+    { id: "writeup", q: "What is the shift write-up?", a: "<p>When you go off shift, tap Write the shift hand-off. Tap the buttons that fit (like Ate well or Slept poorly) and fill in any blanks you want. What the app already knows from the log, like doses given or refused and what's due next, is filled in for you; change it if it's not right. Skip anything that doesn't apply.</p><p>The app then writes it up in plain sentences for the next person. It goes on the printed hand-off sheet and with the codes and the file, and you can copy it into a message. It's written on this phone from what you filled in. Nothing is sent anywhere, and it never decides doses or gives medical advice.</p>" },
     { id: "backup", q: "How do I keep the log safe?", a: "<p>Every hand-off leaves a copy on another phone. You can also save a backup under More now and then. It holds health notes, so treat it like a medical record.</p><p>If you tap Delete everything or remove a person, a copy stays on this phone only for 30 days. Bring it back under More, in Bring back what was deleted, or clear it there.</p>" },
     { id: "text", q: "Can I make the text bigger?", a: "<p>Yes. Under More, then Look, pick Large or Extra large. You can also pick light or dark there.</p>" },
   ];
@@ -251,6 +247,11 @@
       '<p class="soft small">Or, if someone is handing you their log, <button class="link" data-act="go-receive">receive it</button>.</p>';
     h += '<p class="soft">Looking after <b>' + e(pname()) + "</b> · " + e(U.fmtDay(now)) + "</p>";
     h += flashHtml("today");
+    // The last shift's write-up, when someone else wrote it in the last day: the first thing the next person reads.
+    var wu = W.latest(d, p, now.getTime() - 86400000);
+    if (wu && wu.by && wu.by !== myName()) {
+      h += '<details class="card writeup-today" open><summary><b>From ' + e(wu.by) + "'s shift</b> · " + e(U.fmtDay(wu.at) + " " + U.fmtTime(wu.at)) + "</summary>" + writeupHtml(wu) + "</details>";
+    }
 
     C.needsOutcome(d, p, now).slice(-2).forEach(function (a) {
       h += '<button class="banner" data-appt="' + e(a.id) + '"><b>How did the appointment with ' + e(a.with) + " go?</b>" + e(U.fmtDay(a.at)) + ". Write down what the doctor said, so the next person knows.</button>";
@@ -298,6 +299,7 @@
     h += '<div class="add-grid">' + ADD.map(function (a) {
       return '<button class="add" data-add="' + a.kind + '"><span class="i" aria-hidden="true">' + a.icon + "</span>" + e(a.label) + "</button>";
     }).join("") + "</div>";
+    h += '<button class="btn big wide" data-act="writeup-open">Going off shift? Write the hand-off</button>';
 
     var last = C.lastHandoff(d, p);
     h += '<p class="faint">' + (last ? "Last hand-off: " + (last.dir === "got" ? "received" : "given") + (last.other ? (last.dir === "got" ? " from " : " to ") + e(last.other) : "") + " " + e(U.fmtDay(last.at) + " " + U.fmtTime(last.at)) + "." : "No hand-offs yet.") +
@@ -375,11 +377,11 @@
     return H.build(data(), pid(), { from: per.from, to: per.to, now: new Date(), by: myName() });
   }
   function packHandoff() { return Y.pack(data(), pid(), { since: handoffPeriod().since, by: myName() }); }
-  function aiNote() {
-    var n = (data().aiNotes || {})[pid()];
-    return n && n.text ? n : null;
+  /** The shift write-up that goes with this hand-off: the newest one written in its period. */
+  function periodWriteup() { return W.latest(data(), pid(), U.startOfDay(handoffPeriod().from).getTime()); }
+  function writeupHtml(w) {
+    return '<div class="writeup-text">' + W.lines(w, pname()).map(function (l) { return "<p><b>" + e(l.label) + ".</b> " + e(l.text) + "</p>"; }).join("") + "</div>";
   }
-  function useAi() { var n = aiNote(); return !!(n && n.use !== false); }
   function viewHandoff() {
     var d = data(), p = pid(), h = head("Hand off", "give") + personBar();
     if (!p) ui.ho = "receive";
@@ -388,8 +390,22 @@
       '<button class="seg-btn' + (ui.ho === "receive" ? " on" : "") + '" data-ho="receive" aria-pressed="' + (ui.ho === "receive") + '">Receive</button></div>';
     if (ui.ho === "receive") return h + viewReceive();
 
-    var last = C.lastHandoff(d, p), per = handoffPeriod();
+    var last = C.lastHandoff(d, p), per = handoffPeriod(), wu = periodWriteup();
     h += '<p class="soft">Pass <b>' + e(pname()) + "</b>'s log to the next person: medicines, doses, notes, appointments and the About card.</p>";
+
+    h += '<h2>Shift write-up</h2><div class="card" id="writeup-card">';
+    if (wu) {
+      var mine = !wu.by || wu.by === myName();
+      h += '<p class="faint" style="margin-top:0">' + e((wu.by ? "From " + wu.by + ", " : "Written ") + U.fmtDay(wu.at) + " " + U.fmtTime(wu.at)) + ". It goes with this hand-off.</p>" + writeupHtml(wu) +
+        '<div class="row">' + (mine ? '<button class="btn" data-act="writeup-edit">Change it</button>' : "") +
+        '<button class="btn" data-act="writeup-copy">Copy it</button><button class="btn ghost" data-act="writeup-open">Write a new one</button></div>';
+    } else {
+      h += '<p class="small" style="margin-top:0">Going off shift? Tap what fits and fill in a few blanks: how the day went, eating, sleep, mood, what to watch for. The app writes it up in plain sentences, and it goes with the hand-off.</p>' +
+        '<button class="btn primary big wide" data-act="writeup-open">Write the shift hand-off</button>';
+    }
+    h += flashHtml("writeup") + "</div>";
+
+    h += "<h2>Give the log</h2>";
     h += "<label>What to include</label>" + choiceChips("What to include", RANGES.filter(function (r) { return r.id !== "since" || last; }), rangeNow(), "data-range");
     h += '<p class="faint">Medicines, appointments and the About card always go in full. The log covers ' + e(per.label) + ".</p>";
     h += '<label for="h-word">Lock with a word (optional)</label><input type="text" id="h-word" maxlength="40" autocomplete="off" autocapitalize="none" value="' + e(ui.word) + '" placeholder="Leave empty for no lock" />';
@@ -398,13 +414,6 @@
     h += '<div class="row stack" style="margin-top:12px"><button class="btn primary big" data-act="qr-show"' + (ui.busy.qr ? " disabled" : "") + ">" + (ui.busy.qr ? "Making the codes…" : "Show the codes") + "</button>" +
       '<button class="btn big" data-act="print"' + (ui.busy.print ? " disabled" : "") + ">" + (ui.busy.print ? "Getting the sheet ready…" : "Print the hand-off sheet") + "</button></div>";
     h += '<div class="row"><button class="btn" data-act="file-save">Save as a file</button><button class="btn" data-act="copy">Copy as text</button><button class="btn ghost" data-act="preview">See the sheet</button></div>';
-
-    var note = aiNote();
-    h += '<h2>Hand-off note</h2><div class="card">' +
-      '<p class="small" style="margin-top:0">Optional: AI reads this hand-off and writes a short note for the next person. No names are sent. Uses AI blocks.</p>' +
-      (note ? '<div class="ai-text">' + e(note.text) + '</div><p class="faint">Written ' + e(U.fmtDay(note.at) + " " + U.fmtTime(note.at)) + " from the log. Check it against the details.</p>" +
-        '<label class="switch small"><input type="checkbox" id="h-useai"' + (note.use !== false ? " checked" : "") + " /> Put it on the hand-off sheet</label>" : "") +
-      '<button class="btn" data-act="ai-open">' + (note ? "Write it again" : "Write the hand-off note") + "</button>" + flashHtml("ai") + "</div>";
 
     var recent = (d.handoffs || []).filter(function (x) { return x.personId === p; }).slice(-5).reverse();
     if (recent.length) {
@@ -636,22 +645,6 @@
     h += '<h2>Help</h2><div class="card">' + helpList("") +
       '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button></div></div>';
 
-    h += '<h2>AI blocks</h2><div class="card">' +
-      '<p class="small" style="margin-top:0">Everything in this app works without the internet. The one paid part is the AI hand-off note, which uses AI blocks.</p>' +
-      (typeof s.balance === "number" ? "<p><b>AI balance " + e(VC.brain.creditsText(s.balance)) + "</b></p>" : '<p class="soft small">No AI blocks added yet.</p>') +
-      (VC.brain.freeStartText(s) ? '<p class="faint">' + e(VC.brain.freeStartText(s)) + "</p>" : "") +
-      '<label for="f-code">Add a block code</label>' +
-      '<div class="row"><input type="text" id="f-code" autocomplete="off" autocapitalize="characters" placeholder="VB-XXXX-XXXX-XXXX-XXXX" style="flex:1;min-width:200px" />' +
-      '<button class="btn primary" data-act="redeem"' + (ui.busy.redeem ? " disabled" : "") + ">" + (ui.busy.redeem ? "Adding…" : "Add") + "</button></div>" +
-      (s.aiKey ? '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="balance">Check balance</button></div>' : "") +
-      flashHtml("blocks") + "</div>";
-
-    h += '<h2>Help teach the Victis AI</h2><div class="card">' +
-      '<label class="switch" style="margin-top:0;font-size:1.125rem"><input type="checkbox" id="s-teach"' + (brain.teachOn() ? " checked" : "") + ' /> <b>Help teach the Victis AI</b></label>' +
-      '<p class="small" style="margin-bottom:0">' + e(TEACH_TEXT) + "</p>" +
-      (brain.forgetPending() ? '<p class="notice">It\'s off. What this app taught will be deleted the next time the app is online.</p>' : "") +
-      flashHtml("teach") + "</div>";
-
     var undos = store.undoList();
     if (undos.length) {
       h += '<h2>Bring back what was deleted</h2><div class="card" id="undo-card"><p class="small" style="margin-top:0">A copy of what was deleted is kept on this phone only, for 30 days, so it can be brought back. It isn\'t in backups or hand-offs.</p><ul class="plain">' +
@@ -677,13 +670,12 @@
 
     h += '<h2>About</h2><div class="card small">' +
       '<p style="margin-top:0">' + APP + " " + VERSION + " is a free Victis app. No account, no ads, no tracking, no server.</p>" +
-      "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The only thing ever sent online is the AI hand-off note, after you tap Send: the log for the period with the names taken out goes to the Victis AI server, which uses the Anthropic API to write the note. Unless you turn on Help teach the Victis AI, the Victis server doesn't keep it; it keeps only your AI block balance. With it on, what was sent and the note are kept there for up to a year under an anonymous id to make the AI better. Anthropic may keep requests for up to 30 days.</p>" +
+      "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The app never uses the internet: the shift write-up is written on this phone from the blanks you fill in.</p>" +
       "<p>After Delete everything, a copy stays on this phone only for 30 days so it can be brought back from More. You can clear it there.</p>" +
       "<p>This app records what the family notes. It isn't medical advice and it doesn't decide doses. In an emergency, call your local emergency number.</p>" +
       '<p><a href="https://github.com/victis-systems/victis-caregiver-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0). QR codes made with qrcode-generator (MIT) and read with jsQR (Apache-2.0).</p></div>';
 
     if (p) h += '<div style="margin-top:18px"><button class="btn danger" data-act="person-remove">Remove ' + e(pname()) + " and their log from this phone</button></div>";
-    if (s.aiKey) h += '<div style="margin-top:12px"><button class="btn danger" data-act="forget-key">Remove my AI key from this phone and the server</button></div>';
     if (!isDevTab()) h += '<div style="margin-top:12px"><button class="btn danger" data-act="wipe">Delete everything in this app</button></div>';
     return h;
   }
@@ -691,7 +683,7 @@
   // ---- Sheets -----------------------------------------------------------------------------------------------
   var SHEET_TITLES = {
     note: "Note", symptom: "Symptom", mood: "Mood", question: "For the doctor", med: "Other dose", appt: "Appointment",
-    medEdit: "Medicine", give: "Give another dose?", ice: "About card", person: "Person", ai: "Hand-off note", help: "Help",
+    medEdit: "Medicine", give: "Give another dose?", ice: "About card", person: "Person", writeup: "Shift write-up", help: "Help",
     incoming: "Add this hand-off?", preview: "Hand-off sheet", confirm: "Are you sure?",
   };
   function sheetButtons(saveLabel, del) {
@@ -804,10 +796,10 @@
       return h + sheetButtons(pr ? "Save" : "Add");
     }
     if (k === "ice") return h + iceForm();
-    if (k === "ai") return h + aiSheet();
+    if (k === "writeup") return h + writeupSheet();
     if (k === "incoming") return h + incomingSheet();
     if (k === "preview") {
-      return h + '<div class="paper">' + H.html(buildHandoff(), { ai: useAi() ? aiNote().text : "", app: APP }) + "</div>" +
+      return h + '<div class="paper">' + H.html(buildHandoff(), { app: APP }) + "</div>" +
         '<div class="row"><button class="btn primary" data-act="print">Print it</button><button class="btn ghost" data-act="close-sheet-btn">Close</button></div>';
     }
     if (k === "confirm") {
@@ -849,19 +841,57 @@
     return h + '<div class="row" style="margin-top:16px"><button class="btn primary" data-act="ice-save">Save</button><button class="btn ghost" data-act="close-sheet-btn">Cancel</button></div>';
   }
 
-  /** Exactly what the AI block sends: the hand-off with the names taken out, and the period. */
-  function aiInput() {
-    var b = buildHandoff();
-    return { log: H.text(b, { anonymous: true }), period: U.fmtRange(b.from, b.to, b.now) };
+  /** The shift write-up form: a row of buttons and a blank for each part. Every part can be skipped. */
+  function writeupSheet() {
+    var sh = ui.sheet;
+    var h = '<p class="small">Tap what fits and fill in what you know. Skip anything that doesn\'t apply. What the log already shows is filled in; change it if it\'s not right. The app writes it up in plain sentences for the next person.</p>';
+    W.SECTIONS.forEach(function (sec) {
+      var text = sh.texts[sec.note] || "", rows = Math.min(6, Math.max(2, text.split("\n").length + 1));
+      h += '<fieldset class="wu"><legend>' + e(sec.label) + "</legend>";
+      sec.choices.forEach(function (k) {
+        h += '<div class="chips" role="group" aria-label="' + e(sec.label + (sec.choices.length > 1 ? ": " + (k === "drink" ? "drinking" : "eating") : "")) + '">' + W.CHOICES[k].map(function (c) {
+          var on = sh.choices[k] === c[0];
+          return '<button class="chip' + (on ? " on" : "") + '" data-wchoice="' + k + ":" + c[0] + '" aria-pressed="' + on + '">' + e(c[1]) + "</button>";
+        }).join("") + "</div>";
+      });
+      h += '<textarea id="w-' + sec.note + '" rows="' + rows + '" maxlength="' + W.NOTE_MAX + '" placeholder="' + e(sec.hint) + '" aria-label="' + e(sec.label + ", in your words") + '">' + e(text) + "</textarea></fieldset>";
+    });
+    h += '<p class="faint">It only says what you filled in and what was logged. It doesn\'t decide doses or give medical advice.</p>';
+    return h + '<div class="row" style="margin-top:16px"><button class="btn primary big" data-act="writeup-save">Write it up</button><button class="btn ghost" data-act="close-sheet-btn">Cancel</button>' +
+      (sh.id ? '<button class="btn danger" data-act="writeup-delete" style="margin-left:auto">Delete</button>' : "") + "</div>";
   }
-  function aiSheet() {
-    var input = aiInput(), s = data().settings;
-    var h = '<p class="small">This is everything that gets sent to the Victis AI server. No names: not ' + e(pname()) + "'s, not the family's, not the doctors'. The About card isn't sent. It comes back as a short note for the next person. " + (brain.teachOn() ? "Help teach the Victis AI is on, so what's sent and the note are kept on the Victis server for up to a year, under an anonymous id, to make the AI better." : "The Victis server doesn't keep it.") + "</p>";
-    h += '<pre class="sent">' + e("Period: " + input.period + "\n\n" + input.log) + "</pre>";
-    h += '<p class="faint">Names typed inside your own notes do go as written. Change a note in the Log first if you don\'t want it sent.</p>';
-    h += '<p class="small">It uses AI blocks: usually a few thousand credits. ' + (typeof s.balance === "number" ? "You have " + e(VC.brain.creditsText(s.balance)) + "." : "Add a block code under More first.") + (VC.brain.freeStartText(s) ? " " + e(VC.brain.freeStartText(s)) + "." : "") + "</p>";
-    h += '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="ai-send"' + (ui.busy.ai ? " disabled" : "") + ">" + (ui.busy.ai ? "Writing…" : "Send") + '</button><button class="btn ghost" data-act="close-sheet-btn">Cancel</button></div>';
-    return h + flashHtml("ai-sheet");
+  /** Opens the write-up form: a new one filled in from the log (or the one closed before saving), or `w` to change. */
+  function openWriteup(w) {
+    var p = pid();
+    if (!p) { openSheet({ kind: "person", title: "Add someone" }); return; }
+    if (w) { openSheet({ kind: "writeup", id: w.id, choices: pick(w.f, W.CHOICE_KEYS), texts: pick(w.f, W.NOTE_KEYS) }); return; }
+    var draft = ui.wuDraft && ui.wuDraft.personId === p ? ui.wuDraft : null;
+    if (draft) { openSheet({ kind: "writeup", id: null, choices: draft.choices, texts: draft.texts }); return; }
+    openSheet({ kind: "writeup", id: null, choices: {}, texts: W.prefill(data(), p, { now: new Date() }) });
+  }
+  function pick(obj, keys) { var out = {}; keys.forEach(function (k) { if (obj && obj[k]) out[k] = obj[k]; }); return out; }
+  /** What's typed in the write-up form right now. */
+  function writeupFields() {
+    var sh = ui.sheet, f = {};
+    W.CHOICE_KEYS.forEach(function (k) { if (sh.choices[k]) f[k] = sh.choices[k]; });
+    W.NOTE_KEYS.forEach(function (k) { var el = document.getElementById("w-" + k); f[k] = el ? el.value : sh.texts[k] || ""; });
+    return f;
+  }
+  function saveWriteup() {
+    var sh = ui.sheet;
+    try {
+      W.save(data(), pid(), writeupFields(), myName(), sh.id);
+    } catch (err) { sheetError(err); return; }
+    sh.saved = true;
+    ui.wuDraft = null;
+    save();
+    closeSheet();
+    ui.tab = "handoff";
+    ui.ho = "give";
+    setFlash("writeup", "ok", "Written up. It goes on the hand-off sheet, and with the codes and the file.");
+    render();
+    var card = document.getElementById("writeup-card");
+    if (card && card.scrollIntoView) card.scrollIntoView({ block: "start" });
   }
 
   function incomingSheet() {
@@ -869,7 +899,8 @@
     if (!p) return "";
     var dsc = Y.describe(p), m = Y.matchPerson(d, p);
     var h = "<p><b>" + e(dsc.name || "Someone") + "</b>" + (dsc.by ? ", from " + e(dsc.by) : "") + ", made " + e(U.fmtDay(dsc.at) + " " + U.fmtTime(dsc.at)) + ".</p>" +
-      '<ul class="plain"><li>' + U.plural(dsc.entries, "log entry", "log entries") + (dsc.since ? " since " + e(U.fmtDay(dsc.since)) : "") + "</li><li>" + U.plural(dsc.meds, "medicine") + "</li><li>" + U.plural(dsc.appts, "appointment") + "</li></ul>";
+      '<ul class="plain"><li>' + U.plural(dsc.entries, "log entry", "log entries") + (dsc.since ? " since " + e(U.fmtDay(dsc.since)) : "") + "</li><li>" + U.plural(dsc.meds, "medicine") + "</li><li>" + U.plural(dsc.appts, "appointment") + "</li>" +
+      (dsc.writeups ? "<li>" + U.plural(dsc.writeups, "shift write-up") + "</li>" : "") + "</ul>";
     if (m.exact) {
       h += '<p class="small">It goes into ' + e(m.exact.name) + "'s log on this phone.</p>";
     } else {
@@ -899,7 +930,16 @@
     var f = document.querySelector(".sheet input[type=text]:not([readonly]), .sheet textarea");
     if (f && !sheet.entry && !sheet.apptId && !sheet.medId && ["note", "symptom", "question", "person", "medEdit", "med"].indexOf(sheet.kind) >= 0) f.focus();
   }
-  function closeSheet() { ui.sheet = null; render(); }
+  function closeSheet() {
+    var sh = ui.sheet;
+    // A new write-up closed before it was saved is kept for this session, so Back doesn't lose what was typed.
+    if (sh && sh.kind === "writeup" && !sh.id && !sh.saved && document.getElementById("w-meds")) {
+      var f = writeupFields();
+      ui.wuDraft = { personId: pid(), choices: JSON.parse(JSON.stringify(sh.choices)), texts: pick(f, W.NOTE_KEYS) };
+    }
+    ui.sheet = null;
+    render();
+  }
   function sheetError(err) { setFlash("sheet", "error", err.message); renderSheetKeep(true); }
 
   function saveSheet() {
@@ -1043,7 +1083,7 @@
   function printHandoff() {
     var b, parts;
     try { b = buildHandoff(); parts = makeParts(); } catch (err) { setFlash("give", "error", err.message); ui.sheet = null; render(); return; }
-    var extra = { ai: useAi() ? aiNote().text : "", app: APP, locked: !!(ui.word || "").trim() };
+    var extra = { app: APP, locked: !!(ui.word || "").trim() };
     ui.busy.print = true;
     ui.flash = null;
     ui.sheet = null;
@@ -1158,31 +1198,6 @@
     t.remove();
   }
 
-  function sendAi() {
-    var input = aiInput(), p = pid();
-    ui.busy.ai = true;
-    ui.flash = null;
-    render();
-    brain.ask("care.handoff", input).then(function (r) {
-      ui.busy.ai = false;
-      if (r.ok && r.reply) {
-        var d = data();
-        if (!d.aiNotes || typeof d.aiNotes !== "object" || Array.isArray(d.aiNotes)) d.aiNotes = {};
-        d.aiNotes[p] = { text: r.reply.slice(0, 3000), at: new Date().toISOString(), period: input.period, use: true };
-        save();
-        ui.sheet = null;
-        setFlash("ai", "ok", "Done. Check it against the log; it goes on the hand-off sheet.");
-      } else {
-        setFlash("ai-sheet", "error", r.reply || "The AI didn't come back with a note. You weren't charged.");
-      }
-      render();
-    }, function (err) {
-      ui.busy.ai = false;
-      setFlash("ai-sheet", "error", err.outOfCredits && !err.teach ? "You're out of AI credits. Add a block code under More. Everything else keeps working." : err.message);
-      render();
-    });
-  }
-
   function printForDoctor(a) {
     var d = data(), p = pid(), today = U.dayKey(new Date());
     var b = S.build(d, p, { from: U.dayKey(U.addDays(today, -29)), to: today, now: new Date() });
@@ -1195,10 +1210,10 @@
   }
 
   function exportBackup() {
-    download("caregiver-life-backup-" + U.dayKey(new Date()) + ".json", "application/json", store.backupText(APP, false));
+    download("caregiver-life-backup-" + U.dayKey(new Date()) + ".json", "application/json", store.backupText(APP));
     data().settings.lastBackup = new Date().toISOString();
     save();
-    setFlash("backup", "ok", "Backup saved. Your AI key isn't in it, so a shared copy can't spend your blocks.");
+    setFlash("backup", "ok", "Backup saved. It holds health notes, so keep it like a medical record.");
     render();
   }
   function importBackup(file) {
@@ -1222,7 +1237,7 @@
   function askConfirm(text, yes, run) { openSheet({ kind: "confirm", text: text, yes: yes, run: run }); }
 
   // ---- Events -----------------------------------------------------------------------------------------------
-  var CLICKABLE = "[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-dose],[data-welcome],[data-look],[data-help],[data-filter],[data-person],[data-rename],[data-med],[data-appt],[data-tag],[data-status],[data-ho],[data-into],[data-rmtime],[data-undo]";
+  var CLICKABLE = "[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-dose],[data-welcome],[data-look],[data-help],[data-filter],[data-person],[data-rename],[data-med],[data-appt],[data-tag],[data-status],[data-ho],[data-into],[data-rmtime],[data-undo],[data-wchoice]";
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest(CLICKABLE);
     if (!t || t.disabled) return;
@@ -1282,6 +1297,14 @@
     if (t.hasAttribute("data-filter")) { ui.logFilter = t.getAttribute("data-filter"); render(); return; }
     if (t.hasAttribute("data-range")) { keepWord(); ui.range = t.getAttribute("data-range"); render(); return; }
     if (t.hasAttribute("data-ho")) { keepWord(); ui.ho = t.getAttribute("data-ho"); ui.flash = null; render(); return; }
+    if (t.hasAttribute("data-wchoice")) {
+      if (!ui.sheet || ui.sheet.kind !== "writeup") return;
+      var wc = t.getAttribute("data-wchoice").split(":");
+      keepSheetInputs();
+      ui.sheet.choices[wc[0]] = ui.sheet.choices[wc[0]] === wc[1] ? "" : wc[1]; // tap again to clear it
+      renderSheetKeep();
+      return;
+    }
     if (t.hasAttribute("data-add")) {
       if (!pid()) { openSheet({ kind: "person", title: "Add someone" }); return; }
       openSheet({ kind: t.getAttribute("data-add") });
@@ -1338,7 +1361,6 @@
         askConfirm("This removes " + rn + " and everything written about them from this phone. Phones you handed off to keep their copy. A copy stays on this phone for 30 days, so you can bring it back from More.", "Remove " + rn, function () {
           if (!keepUndo(rn + " and everything written about them")) return;
           C.removePerson(d, rid);
-          if (d.aiNotes) delete d.aiNotes[rid];
           save();
           toast(rn + " removed from this phone");
         });
@@ -1371,8 +1393,11 @@
       case "file-save": keepWord(); saveFile(); break;
       case "copy": try { copyText(H.text(buildHandoff())); } catch (err) { toast(err.message); } break;
       case "preview": keepWord(); openSheet({ kind: "preview" }); break;
-      case "ai-open": keepWord(); openSheet({ kind: "ai" }); break;
-      case "ai-send": sendAi(); break;
+      case "writeup-open": keepWord(); openWriteup(null); break;
+      case "writeup-edit": { keepWord(); var we = periodWriteup(); if (we) openWriteup(we); break; }
+      case "writeup-save": if (ui.sheet && ui.sheet.kind === "writeup") saveWriteup(); break;
+      case "writeup-copy": { var wcp = periodWriteup(); if (wcp) copyText(W.text(wcp, pname())); break; }
+      case "writeup-delete": deleteWriteup(); break;
       case "scan-start": startScan(); break;
       case "scan-close": closeScan(); render(); break;
       case "scan-word": {
@@ -1385,24 +1410,6 @@
       case "pick-image": { var fi = document.getElementById("f-image"); if (fi) fi.click(); break; }
       case "pick-file": { var ff = document.getElementById("f-handoff"); if (ff) ff.click(); break; }
       case "incoming-add": addIncoming(); break;
-      case "redeem": {
-        var code = val("f-code");
-        ui.busy.redeem = true;
-        render();
-        brain.redeem(code).then(function (bal) {
-          ui.busy.redeem = false; setFlash("blocks", "ok", "Added. AI balance " + VC.brain.creditsText(bal) + "."); render();
-        }, function (err) { ui.busy.redeem = false; setFlash("blocks", "error", err.message); render(); });
-        break;
-      }
-      case "balance":
-        brain.balance().then(function (bal) { setFlash("blocks", "ok", "AI balance " + VC.brain.creditsText(bal) + "."); render(); },
-          function (err) { setFlash("blocks", "error", err.message); render(); });
-        break;
-      case "forget-key":
-        askConfirm("This removes your AI key and any credits left on it, from this phone and the server.", "Remove my AI key", function () {
-          brain.forget().then(function () { setFlash("blocks", "ok", "Your AI key is removed."); render(); }, function (err) { setFlash("blocks", "error", err.message); render(); });
-        });
-        break;
       case "export": exportBackup(); break;
       case "import": { var fim = document.getElementById("f-import"); if (fim) fim.click(); break; }
       case "welcome-again": d.settings.welcomed = false; save(); render(); break;
@@ -1418,7 +1425,7 @@
           if (isDevTab()) return;
           var old = d.settings, kept;
           try { kept = store.wipe("Everything in the app"); } catch (err) { toast(err.message); return; }
-          ["theme", "textSize", "aiKey", "balance", "teachGift", "myName"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
+          ["theme", "textSize", "myName"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
           data().settings.welcomed = false;
           ui.tab = "today";
           ui.result = null;
@@ -1429,6 +1436,24 @@
         break;
     }
   });
+
+  /** Deletes the write-up open in the form (only that one), with Undo. The delete travels with the next hand-off. */
+  function deleteWriteup() {
+    var sh = ui.sheet, d = data();
+    if (!sh || sh.kind !== "writeup" || !sh.id) return;
+    var at = -1, gone = null;
+    (d.writeups || []).forEach(function (w, i) { if (w.id === sh.id) { at = i; gone = w; } });
+    sh.saved = true;
+    if (!gone) { closeSheet(); return; }
+    d.writeups.splice(at, 1);
+    C.markDeleted(d, gone.id);
+    save();
+    closeSheet();
+    toast("Write-up deleted", function () {
+      d.writeups.splice(Math.max(0, at), 0, gone);
+      d.deleted = d.deleted.filter(function (z) { return z.id !== gone.id; });
+    });
+  }
 
   function deleteFromSheet() {
     var sh = ui.sheet, d = data();
@@ -1454,8 +1479,6 @@
   function keepWord() {
     var w = document.getElementById("h-word");
     if (w) ui.word = w.value;
-    var ua = document.getElementById("h-useai"), n = aiNote();
-    if (ua && n && n.use !== ua.checked) { n.use = ua.checked; save(); }
   }
   var welcomeKept = null;
   function keepWelcome() { welcomeKept = { me: val("w-me"), person: val("w-person") }; }
@@ -1493,17 +1516,6 @@
       else { ui.sheet.times = readTimes(); ui.sheet.asNeeded = true; keepSheetInputs(); }
       renderSheetKeep();
     }
-    if (t.id === "h-useai") { var n = aiNote(); if (n) { n.use = t.checked; save(); } }
-    if (t.id === "s-teach") {
-      ui.flash = null;
-      brain.setTeach(t.checked).then(function (r) {
-        if (!r.on) {
-          setFlash("teach", "ok", r.deleted === true ? "Turned off. Everything this app taught the Victis AI was deleted."
-            : r.deleted === false ? "Turned off. The Victis server couldn't be reached right now." : "Turned off.");
-        }
-        render();
-      });
-    }
   });
   document.addEventListener("input", function (ev) { if (ev.target.id === "h-word") ui.word = ev.target.value; });
 
@@ -1534,7 +1546,10 @@
     render();
   }, 60000);
 
+  // Data saved by an older version may still hold its AI settings; reading it dropped them, so save the tidy copy.
+  try {
+    var raw = window.localStorage.getItem("victis-caregiver-life");
+    if (raw && /"(aiKey|teachGift|aiNotes)"/.test(raw)) save();
+  } catch (err) { /* no storage: nothing to tidy */ }
   render();
-  // A delete of what this app taught that couldn't reach the server last time is tried again now.
-  brain.flushForget().then(function (ok) { if (ok && ui.tab === "more") render(); });
 })();

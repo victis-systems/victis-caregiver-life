@@ -157,11 +157,11 @@ test("fits a phone screen with no sideways scrolling", async ({ page }) => {
   }
 });
 
-test("a backup downloads without the AI key", async ({ page }) => {
+test("a backup downloads, with no AI key in it", async ({ page }) => {
   await page.locator('nav [data-tab="more"]').click();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator('[data-act="export"]').click()]);
   expect(dl.suggestedFilename()).toMatch(/^caregiver-life-backup-\d{4}-\d{2}-\d{2}\.json$/);
-  expect(require("fs").readFileSync(await dl.path(), "utf8")).not.toMatch(/"aiKey"\s*:\s*"[^"]/);
+  expect(require("fs").readFileSync(await dl.path(), "utf8")).not.toMatch(/aiKey|teachGift/);
 });
 
 test("help opens from each tab and the look can change", async ({ page }) => {
@@ -194,4 +194,77 @@ test("every button and field has a name a screen reader can read", async ({ page
     });
     expect(unnamed, tab).toEqual([]);
   }
+  await page.locator('nav [data-tab="handoff"]').click();
+  await page.locator('[data-act="writeup-open"]').click();
+  const unnamedForm = await page.evaluate(() => {
+    const bad = [];
+    document.querySelectorAll("#sheet button, #sheet textarea").forEach((el) => {
+      if (!(el.getAttribute("aria-label") || el.textContent || "").trim()) bad.push(el.outerHTML.slice(0, 120));
+    });
+    return bad;
+  });
+  expect(unnamedForm, "write-up form").toEqual([]);
+});
+
+test("the shift write-up: filled in from the log, written in plain sentences, printed and carried to the next phone", async ({ page, browser, baseURL }) => {
+  await addMed(page, "Sample Pill", "10 mg", { time: "00:01" });
+  await page.locator('[data-dose$="|refused"]').first().click();
+  await page.locator('[data-add="note"]').click();
+  await page.locator('[data-tag="eating"]').click();
+  await page.locator("#s-text").fill("Ate half of lunch");
+  await page.locator('[data-act="save-sheet"]').click();
+  await page.locator('[data-act="writeup-open"]').click();
+  await expect(page.locator("#w-meds")).toHaveValue(/Grandma Example refused Sample Pill 10 mg at 12:01 AM \(marked by Sam\)\./);
+  await expect(page.locator("#w-eatNote")).toHaveValue(/Ate half of lunch/);
+  await page.locator("#w-todo").fill("call the pharmacy about the refill");
+  await page.locator('[data-wchoice="overall:good"]').click();
+  await page.locator('[data-wchoice="sleep:poor"]').click();
+  await expect(page.locator("#w-todo")).toHaveValue("call the pharmacy about the refill"); // kept after tapping
+  // Back closes it without losing what was typed.
+  await page.keyboard.press("Escape");
+  await page.locator('[data-act="writeup-open"]').click();
+  await expect(page.locator('[data-wchoice="sleep:poor"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-act="writeup-save"]').click();
+  const card = page.locator("#writeup-card");
+  await expect(card).toContainText("Overall, it was a good day for Grandma Example.");
+  await expect(card).toContainText("Grandma Example slept poorly.");
+  await expect(card).toContainText("Call the pharmacy about the refill.");
+  await expect(card).not.toContainText("Bathroom"); // left empty, left out
+  await page.locator('[data-act="preview"]').click();
+  await expect(page.getByRole("dialog")).toContainText("Shift write-up");
+  await page.locator('[data-act="close-sheet-btn"]').first().click();
+
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator('[data-act="file-save"]').click()]);
+  const text = require("fs").readFileSync(await dl.path(), "utf8");
+  const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p2 = await other.newPage();
+  const blocked = [];
+  await other.route("**/*", (route) => (route.request().url().startsWith(baseURL) || /^(data|blob):/.test(route.request().url()) ? route.continue() : (blocked.push(route.request().url()), route.abort())));
+  await p2.goto(baseURL + "/index.html");
+  await p2.locator("#w-me").fill("Alex");
+  await p2.locator('[data-welcome="receive"]').click();
+  await p2.locator("#f-handoff").setInputFiles({ name: "h.json", mimeType: "application/json", buffer: Buffer.from(text) });
+  await expect(p2.getByRole("dialog")).toContainText("1 shift write-up");
+  await p2.locator('[data-act="incoming-add"]').click();
+  await p2.locator('nav [data-tab="today"]').click();
+  await expect(p2.locator(".writeup-today")).toContainText("From Sam's shift");
+  await expect(p2.locator(".writeup-today")).toContainText("Grandma Example slept poorly.");
+  expect(blocked).toEqual([]);
+  await other.close();
+});
+
+test("data saved by the version with the AI note opens, with the AI settings gone", async ({ page }) => {
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem("victis-caregiver-life"));
+    d.settings.aiKey = "vk_made_up"; d.settings.balance = 900; d.settings.teachGift = { given: true, creditsLeft: 1, centsLeft: 0.1 };
+    d.aiNotes = { [d.activePerson]: { text: "Old note", at: new Date().toISOString(), use: true } };
+    localStorage.setItem("victis-caregiver-life", JSON.stringify(d));
+  });
+  await page.reload();
+  await expect(page.locator("nav")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("victis-caregiver-life"))).not.toMatch(/aiKey|teachGift|aiNotes|Old note/);
+  await page.locator('nav [data-tab="more"]').click();
+  await expect(page.locator("#app")).not.toContainText(/AI blocks|block code|Help teach/);
+  await page.locator('nav [data-tab="handoff"]').click();
+  await expect(page.getByRole("button", { name: "Write the shift hand-off" })).toBeVisible();
 });

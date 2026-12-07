@@ -21,8 +21,18 @@
       meds: [], // { id, personId, name, dose, active }
       visits: [], // { id, personId, date: "YYYY-MM-DD", doctor, reason, done, doneAt }
       ice: {}, // personId -> ICE card fields, see ice.js
-      settings: { aiKey: "", balance: null },
+      settings: {},
     };
+  }
+
+  // Left by older versions, which had an optional AI note: the AI key, its balance and free start, and the notes it
+  // wrote. Nothing uses them now, so they're dropped when the data is read (they never go in a backup again).
+  var LEGACY_SETTINGS = ["aiKey", "balance", "teachGift"];
+  var LEGACY_DATA = ["aiNotes"];
+  function dropLegacy(d) {
+    LEGACY_DATA.forEach(function (k) { delete d[k]; });
+    if (d.settings && typeof d.settings === "object") LEGACY_SETTINGS.forEach(function (k) { delete d.settings[k]; });
+    return d;
   }
 
   /** Fills in anything an older or partial copy of the data is missing. Never drops what's there. */
@@ -41,6 +51,7 @@
     if (!d.people.length && b.people.length) d.people = b.people;
     if (typeof d.ice !== "object" || Array.isArray(d.ice)) d.ice = {};
     if (typeof d.settings !== "object" || Array.isArray(d.settings)) d.settings = b.settings;
+    dropLegacy(d);
     d.version = VERSION;
     return d;
   }
@@ -48,21 +59,10 @@
   // ---- The undo copy ------------------------------------------------------------------------------------------
   // Before "Delete everything" or any delete of many things at once, a copy of the whole data is kept on this
   // phone only, under the store's key + ".undo": [{ at, label, data }], newest first, at most UNDO_MAX, each for
-  // UNDO_DAYS. It never goes in a backup file or a hand-off (those are built from the data, not this key), and it
-  // never holds the AI key or anything tied to it.
+  // UNDO_DAYS. It never goes in a backup file or a hand-off (those are built from the data, not this key).
   var UNDO_MAX = 3, UNDO_DAYS = 30;
-  var SECRET_SETTINGS = ["aiKey", "balance", "teachGift"];
 
-  function scrubSecrets(copy) {
-    if (copy && copy.settings && typeof copy.settings === "object") {
-      copy.settings.aiKey = "";
-      delete copy.settings.balance;
-      delete copy.settings.teachGift;
-    }
-    return copy;
-  }
-
-  /** Whether the data holds anything a person wrote (looks and the AI key don't count). */
+  /** Whether the data holds anything a person wrote (looks and other settings don't count). */
   function hasContent(d, mk) {
     var strip = function (x) { var c = JSON.parse(JSON.stringify(x)); delete c.settings; delete c.version; return JSON.stringify(c); };
     return strip(d) !== strip(mk());
@@ -112,7 +112,7 @@
      */
     function snapshot(label, from) {
       if (!storage) throw new Error("This phone can't keep an undo copy right now, so nothing was deleted.");
-      var copy = scrubSecrets(JSON.parse(JSON.stringify(from || data)));
+      var copy = dropLegacy(JSON.parse(JSON.stringify(from || data)));
       var item = { at: new Date().toISOString(), label: String(label || "Deleted").slice(0, 160), data: copy };
       var list = [item].concat(readUndo()).slice(0, UNDO_MAX);
       // Full phone: keep the newest copy at least, before giving up.
@@ -127,18 +127,16 @@
       /** The undo copies, newest first: [{ at, label, data }]. */
       undoList: function (now) { return readUndo(now); },
       /**
-       * Brings back undo copy `index` in place of the data, keeping this phone's AI key, then saves. What was here
-       * before (if anything) becomes an undo copy itself, so bringing one back never loses anything either.
+       * Brings back undo copy `index` in place of the data, then saves. What was here before (if anything) becomes an
+       * undo copy itself, so bringing one back never loses anything either.
        */
       undo: function (index) {
         var list = readUndo(), s = list[index];
         if (!s) throw new Error("That undo copy isn't on this phone any more.");
-        var keep = data.settings || {};
         var next = normalize(JSON.parse(JSON.stringify(s.data)), mk);
-        SECRET_SETTINGS.forEach(function (k) { if (keep[k] !== undefined) next.settings[k] = keep[k]; else delete next.settings[k]; });
         list.splice(index, 1);
         if (hasContent(data, mk)) {
-          list.unshift({ at: new Date().toISOString(), label: "What was here before bringing back a copy", data: scrubSecrets(JSON.parse(JSON.stringify(data))) });
+          list.unshift({ at: new Date().toISOString(), label: "What was here before bringing back a copy", data: dropLegacy(JSON.parse(JSON.stringify(data))) });
           list = list.slice(0, UNDO_MAX);
         }
         if (!writeUndo(list)) throw new Error("There isn't room on this phone to do that. Free up some space and try again.");
@@ -148,14 +146,13 @@
       },
       /** Deletes every undo copy from this phone. */
       clearUndo: function () { if (storage) writeUndo([]); },
-      /** Whether there's anything a person wrote to lose (looks and the AI key don't count). */
+      /** Whether there's anything a person wrote to lose (looks and other settings don't count). */
       hasContent: function () { return hasContent(data, mk); },
       get data() { return data; },
       save: save,
-      /** The backup file's text. The AI key is left out unless asked for, so a shared backup can't spend blocks. */
-      backupText: function (app, withKey) {
-        var copy = JSON.parse(JSON.stringify(data));
-        if (!withKey) { copy.settings.aiKey = ""; delete copy.settings.teachGift; }
+      /** The backup file's text. */
+      backupText: function (app) {
+        var copy = dropLegacy(JSON.parse(JSON.stringify(data)));
         return JSON.stringify({ app: app, kind: "victis-care-backup", savedAt: new Date().toISOString(), data: copy }, null, 2);
       },
       /** Replaces the data with a backup file's. Throws a plain sentence when it isn't one. checkOnly: only checks. */
@@ -165,9 +162,7 @@
         if (!parsed || parsed.kind !== "victis-care-backup" || !parsed.data) throw new Error("That file isn't a backup from this app.");
         if (app && parsed.app !== app) throw new Error("That backup is from " + (parsed.app || "another app") + ".");
         if (checkOnly) return data;
-        var keepKey = data.settings.aiKey;
         data = normalize(parsed.data, mk);
-        if (!data.settings.aiKey) data.settings.aiKey = keepKey;
         return data;
       },
       /**
@@ -182,5 +177,5 @@
     };
   }
 
-  VC.store = { createStore: createStore, blank: blank, normalize: normalize, VERSION: VERSION, UNDO_MAX: UNDO_MAX, UNDO_DAYS: UNDO_DAYS };
+  VC.store = { createStore: createStore, blank: blank, normalize: normalize, dropLegacy: dropLegacy, VERSION: VERSION, UNDO_MAX: UNDO_MAX, UNDO_DAYS: UNDO_DAYS };
 })(typeof window !== "undefined" ? window : globalThis);

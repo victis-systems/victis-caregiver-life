@@ -1,1 +1,1 @@
-One shared care log of meds, appointments and notes, handed over by QR code.
+One shared care log of meds, notes and shift write-ups, handed over by QR code.

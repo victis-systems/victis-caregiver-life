@@ -1,17 +1,17 @@
 /*
  * Victis Care core: the hand-off sheet, written on the phone in plain code. No AI.
  *
- * build()  what the next family member needs to know about one person: what needs attention, the medicines with
- *          their times and when each was last given, what happened in the period, the next appointments, the notes,
- *          and the About card (allergies, conditions, doctor, who to call).
- * text()   the same as plain lines. With { anonymous: true } it holds no names at all (not the person's, not the
- *          family's), and no About card: that's exactly what the optional AI block sends.
+ * build()  what the next family member needs to know about one person: the newest shift write-up of the period
+ *          (writeup.js), what needs attention, the medicines with their times and when each was last given, what
+ *          happened in the period, the next appointments, the notes, and the About card (allergies, conditions,
+ *          doctor, who to call).
+ * text()   the same as plain lines, to copy into a message.
  * html()   the printable sheet, with the QR codes that carry the log to the next phone when they're given.
  */
 (function (root) {
   "use strict";
   var VC = (root.VictisCare = root.VictisCare || {});
-  var U = VC.util, L = VC.log, C = VC.care, I = VC.ice;
+  var U = VC.util, L = VC.log, C = VC.care, I = VC.ice, W = VC.writeup;
 
   var TAG_WORDS = { eating: "Eating and drinking", sleep: "Sleep", pain: "Pain", fall: "Fall or injury", behavior: "Mood or behavior", bathroom: "Bathroom" };
   var MAX_NOTES = 30;
@@ -53,28 +53,29 @@
       past: appts.filter(function (a) { var t = new Date(a.at).getTime(); return t >= fromT && t < now.getTime() - 3600000; }),
       next: C.upcoming(data, personId, now, 30),
       card: I.get(data, personId),
+      writeup: W.latest(data, personId, fromT),
     };
   }
 
-  function who(e, anonymous) { return !anonymous && e.by ? " by " + e.by : ""; }
+  function who(e) { return e.by ? " by " + e.by : ""; }
   function medName(m) { return m.dose ? m.name + " " + m.dose : m.name; }
   function when(m) {
     if (m.asNeeded) return "Only when needed" + (m.minHours ? ", at least " + m.minHours + " hours apart" : "");
     return m.times.map(C.fmtClock).join(", ");
   }
-  function lastWords(x, now, anonymous) {
+  function lastWords(x, now) {
     if (!x.last) return "not given yet";
-    return U.fmtDay(x.last.at, now) + " " + U.fmtTime(x.last.at) + who(x.last, anonymous);
+    return U.fmtDay(x.last.at, now) + " " + U.fmtTime(x.last.at) + who(x.last);
   }
-  function apptLine(a, now, anonymous) {
-    return U.fmtDay(a.at, now) + " " + U.fmtTime(a.at) + ": " + (anonymous ? "a doctor or clinic" : a.with) +
-      (a.why ? " (" + a.why + ")" : "") + (!anonymous && a.where ? ", at " + a.where : "") + (!anonymous && a.ride ? ". Ride: " + a.ride : "");
+  function apptLine(a, now) {
+    return U.fmtDay(a.at, now) + " " + U.fmtTime(a.at) + ": " + a.with +
+      (a.why ? " (" + a.why + ")" : "") + (a.where ? ", at " + a.where : "") + (a.ride ? ". Ride: " + a.ride : "");
   }
 
   /** What needs the next person's attention, as plain sentences. */
-  function attention(h, anonymous) {
+  function attention(h) {
     var out = [], now = h.now;
-    h.important.forEach(function (n) { out.push(U.fmtDay(n.at, now) + ": " + n.text + who(n, anonymous)); });
+    h.important.forEach(function (n) { out.push(U.fmtDay(n.at, now) + ": " + n.text + who(n)); });
     h.meds.forEach(function (x) {
       if (x.refused.length) out.push(medName(x.med) + " was refused " + U.plural(x.refused.length, "time") + " (" + x.refused.map(function (e) { return U.fmtDate(e.at, now); }).join(", ") + ").");
       if (x.missed.length) out.push(medName(x.med) + " was missed " + U.plural(x.missed.length, "time") + " (" + x.missed.map(function (e) { return U.fmtDate(e.at, now); }).join(", ") + ").");
@@ -83,22 +84,22 @@
       if (d.state === "late") out.push(medName(d.med) + " was due at " + C.fmtClock(d.time) + " today and isn't marked given.");
     });
     h.next.filter(function (a) { return new Date(a.at).getTime() - now.getTime() < 7 * 86400000; }).forEach(function (a) {
-      out.push("Appointment " + apptLine(a, now, anonymous) + ".");
+      out.push("Appointment " + apptLine(a, now) + ".");
     });
     if (h.sum.questions.length) out.push(U.plural(h.sum.questions.length, "question") + " waiting for the next appointment.");
     return out;
   }
 
-  function text(h, opts) {
-    opts = opts || {};
-    var anon = !!opts.anonymous, now = h.now, out = [];
-    out.push("Hand-off covering " + U.fmtRange(h.from, h.to, now) + (anon || !h.by ? "" : ", from " + h.by) + ".");
-    var att = attention(h, anon);
+  function text(h) {
+    var now = h.now, out = [];
+    out.push("Hand-off covering " + U.fmtRange(h.from, h.to, now) + (h.by ? ", from " + h.by : "") + ".");
+    if (h.writeup) out.push(W.text(h.writeup, h.name, now));
+    var att = attention(h);
     if (att.length) { out.push("Needs attention:"); att.forEach(function (l) { out.push("- " + l); }); }
     if (h.meds.length) {
       out.push("Medicines:");
       h.meds.forEach(function (x) {
-        var bits = [when(x.med), "last given " + lastWords(x, now, anon)];
+        var bits = [when(x.med), "last given " + lastWords(x, now)];
         if (x.given) bits.push("given " + U.plural(x.given, "time") + " in this period");
         if (x.med.instructions) bits.push(x.med.instructions);
         out.push("- " + medName(x.med) + ": " + bits.join("; ") + ".");
@@ -106,7 +107,7 @@
     }
     if (h.oneOff.length) {
       out.push("Other medicine doses:");
-      h.oneOff.forEach(function (e) { out.push("- " + U.fmtDay(e.at, now) + " " + U.fmtTime(e.at) + ": " + (e.status === "given" ? "gave " : e.status + " ") + medName(e) + who(e, anon)); });
+      h.oneOff.forEach(function (e) { out.push("- " + U.fmtDay(e.at, now) + " " + U.fmtTime(e.at) + ": " + (e.status === "given" ? "gave " : e.status + " ") + medName(e) + who(e)); });
     }
     if (h.sum.symptoms.length) {
       out.push("Symptoms (0 to 10):");
@@ -117,11 +118,11 @@
     if (h.sum.mood) out.push("Mood: average " + h.sum.mood.avg + " of 5 over " + U.plural(h.sum.mood.count, "check-in") + ".");
     if (h.past.length) {
       out.push("Appointments in this period:");
-      h.past.forEach(function (a) { out.push("- " + apptLine(a, now, anon) + (a.outcome ? ". How it went: " + a.outcome : a.done ? "." : ". Nothing written yet about how it went.")); });
+      h.past.forEach(function (a) { out.push("- " + apptLine(a, now) + (a.outcome ? ". How it went: " + a.outcome : a.done ? "." : ". Nothing written yet about how it went.")); });
     }
     if (h.next.length) {
       out.push("Coming up:");
-      h.next.forEach(function (a) { out.push("- " + apptLine(a, now, anon)); });
+      h.next.forEach(function (a) { out.push("- " + apptLine(a, now)); });
     }
     if (h.sum.questions.length) {
       out.push("Questions for the next appointment:");
@@ -131,24 +132,22 @@
     if (others.length) {
       out.push("Notes:");
       others.forEach(function (n) {
-        out.push("- " + U.fmtDay(n.at, now) + (n.tag ? " [" + TAG_WORDS[n.tag] + "]" : "") + ": " + n.text + who(n, anon));
+        out.push("- " + U.fmtDay(n.at, now) + (n.tag ? " [" + TAG_WORDS[n.tag] + "]" : "") + ": " + n.text + who(n));
       });
     }
-    if (!anon) {
-      var c = h.card, basics = [];
-      if (c.allergies) basics.push("Allergies: " + c.allergies);
-      if (c.conditions) basics.push("Conditions: " + c.conditions);
-      if (c.doctor) basics.push("Doctor: " + c.doctor);
-      c.contacts.forEach(function (k) { basics.push("Call: " + [k.name, k.relation ? "(" + k.relation + ")" : "", k.phone].filter(Boolean).join(" ")); });
-      if (basics.length) { out.push("About " + (h.name || "them") + ":"); basics.forEach(function (l) { out.push("- " + l); }); }
-    }
+    var c = h.card, basics = [];
+    if (c.allergies) basics.push("Allergies: " + c.allergies);
+    if (c.conditions) basics.push("Conditions: " + c.conditions);
+    if (c.doctor) basics.push("Doctor: " + c.doctor);
+    c.contacts.forEach(function (k) { basics.push("Call: " + [k.name, k.relation ? "(" + k.relation + ")" : "", k.phone].filter(Boolean).join(" ")); });
+    if (basics.length) { out.push("About " + (h.name || "them") + ":"); basics.forEach(function (l) { out.push("- " + l); }); }
     return out.join("\n");
   }
 
   /**
    * The printable sheet.
    * @param {object} h from build()
-   * @param {{ codes?: string[], locked?: boolean, ai?: string, app?: string }} extra codes: SVG strings
+   * @param {{ codes?: string[], locked?: boolean, app?: string }} extra codes: SVG strings
    */
   function html(h, extra) {
     extra = extra || {};
@@ -161,18 +160,15 @@
       out.push('<section class="vc-basics">' + (c.allergies ? "<p><b>Allergies:</b> " + e(c.allergies) + "</p>" : "<p><b>Allergies:</b> none written down</p>") +
         (c.conditions ? "<p><b>Conditions:</b> " + e(c.conditions) + "</p>" : "") + "</section>");
     }
-    var att = attention(h, false);
+    if (h.writeup) out.push(W.html(h.writeup, h.name, now));
+    var att = attention(h);
     out.push('<section class="vc-att"><h2>Needs attention</h2>' + (att.length ? "<ul>" + att.map(function (l) { return "<li>" + e(l) + "</li>"; }).join("") + "</ul>" : "<p>Nothing flagged.</p>") + "</section>");
-    if (extra.ai) {
-      out.push('<section class="vc-ai"><h2>This week <small>(written by AI from the log; check it against the details below)</small></h2>' +
-        extra.ai.split(/\n+/).map(function (l) { return "<p>" + e(l) + "</p>"; }).join("") + "</section>");
-    }
     if (h.meds.length) {
       out.push('<section><h2>Medicines</h2><table><thead><tr><th>Medicine</th><th>When</th><th>Last given</th><th>This period</th></tr></thead><tbody>');
       h.meds.forEach(function (x) {
         var period = [x.given ? x.given + " given" : "", x.missed.length ? x.missed.length + " missed" : "", x.refused.length ? x.refused.length + " refused" : ""].filter(Boolean).join(", ") || "none logged";
         out.push("<tr><td><b>" + e(medName(x.med)) + "</b>" + (x.med.instructions ? '<br><span class="vc-small">' + e(x.med.instructions) + "</span>" : "") + "</td><td>" + e(when(x.med)) +
-          "</td><td>" + e(lastWords(x, now, false)) + "</td><td>" + e(period) + "</td></tr>");
+          "</td><td>" + e(lastWords(x, now)) + "</td><td>" + e(period) + "</td></tr>");
       });
       out.push("</tbody></table></section>");
     }
@@ -182,10 +178,10 @@
         return "<li>" + e(C.fmtClock(d.time)) + " " + e(medName(d.med)) + ": " + e(s) + "</li>";
       }).join("") + "</ul></section>");
     }
-    if (h.next.length) out.push("<section><h2>Coming up</h2><ul>" + h.next.map(function (a) { return "<li>" + e(apptLine(a, now, false)) + "</li>"; }).join("") + "</ul></section>");
+    if (h.next.length) out.push("<section><h2>Coming up</h2><ul>" + h.next.map(function (a) { return "<li>" + e(apptLine(a, now)) + "</li>"; }).join("") + "</ul></section>");
     if (h.past.length) {
       out.push("<section><h2>Appointments in this period</h2><ul>" + h.past.map(function (a) {
-        return "<li>" + e(apptLine(a, now, false)) + (a.outcome ? "<br>How it went: " + e(a.outcome) : "") + "</li>";
+        return "<li>" + e(apptLine(a, now)) + (a.outcome ? "<br>How it went: " + e(a.outcome) : "") + "</li>";
       }).join("") + "</ul></section>");
     }
     if (h.sum.symptoms.length || h.sum.mood) {
@@ -220,6 +216,9 @@
     ".vc-handoff .vc-basics{background:#fff4e5;border:1px solid #f0c27a;border-radius:6px;padding:4px 10px;margin:8px 0}" +
     ".vc-handoff .vc-att{background:#fdecee;border:1px solid #f0a6b0;border-radius:6px;padding:2px 10px 6px;margin:8px 0}" +
     ".vc-handoff .vc-att h2{border:none;margin-top:6px}.vc-handoff .vc-small{color:#555;font-size:12px}" +
+    ".vc-handoff .vc-writeup{background:#eef6f3;border:1px solid #9fd0c2;border-radius:6px;padding:2px 10px 6px;margin:8px 0}" +
+    ".vc-handoff .vc-writeup h2{border:none;margin-top:6px}.vc-handoff .vc-writeup small{font-weight:400;color:#444;font-size:12px}" +
+    ".vc-handoff .vc-writeup p{margin:4px 0}" +
     ".vc-handoff .vc-grid{display:flex;flex-wrap:wrap;gap:12px}.vc-handoff figure{margin:0;width:170px;text-align:center;break-inside:avoid}" +
     ".vc-handoff figure svg{width:170px;height:170px;display:block}.vc-handoff figcaption{font-size:12px;color:#444}" +
     "@media print{.vc-handoff .vc-codes{break-before:auto}}";

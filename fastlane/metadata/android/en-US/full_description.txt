@@ -14,8 +14,9 @@ WHAT YOU DO IN IT
 
 HANDING OFF
 
+• Going off shift? Fill in the shift write-up: tap what fits (a good day, ate some, slept poorly) and type in any blanks you like, such as what to watch for and what the next person should do. Doses given, missed or refused, what's due next, and the mood and symptoms you logged are filled in for you. The app writes it all out in plain sentences on the phone, with no AI and no internet, and it goes with the hand-off.
 • Show the codes: the other phone scans them with its camera. A long log becomes a few codes that change by themselves.
-• Print the hand-off sheet: what needs attention, today's doses, coming appointments, recent notes, and the codes, so the next person can scan the paper.
+• Print the hand-off sheet: the shift write-up, what needs attention, today's doses, coming appointments, recent notes, and the codes, so the next person can scan the paper.
 • Save as a file and send it however you like. A computer can open it too.
 • Lock it with a word, and only someone who knows the word can read it.
 • Nothing is lost when a log comes back: new entries are added and the newer change wins, so the family can pass it back and forth.
@@ -26,18 +27,10 @@ There's no account, no ads and no analytics. The log stays on the phones you han
 
 WORKS WITHOUT INTERNET
 
-The log, hand-offs, printing, the About card and backups never use the internet. The camera is used only while you scan codes, and nothing it sees is kept.
-
-NON-FREE NETWORK SERVICES
-
-One optional feature uses the internet: "Hand-off note" on the Hand off tab. It is paid with AI blocks; everything else is free and works without it. A switch on the More tab, Help teach the Victis AI, is off by default.
-• What goes to the server, only after you tap Send: the hand-off as plain text, which the app shows you on that screen first (medicines and doses, notes, symptoms, mood, questions and appointment times for the dates you picked). Names are left out: not the person's, not the family's, not the doctor's, and no addresses, phone numbers or About card. Notes go as you typed them. The app also sends a random AI key so the server can count your AI blocks; it isn't tied to your name or email.
-• Where it goes: the Victis AI server (systems-api.victis.systems), which is not open source. It passes the text to the Anthropic API to write the reply; the Victis server doesn't keep the text unless you turn on Help teach the Victis AI. With it on, the text and the note are kept up to a year under an anonymous id to improve the AI, and you get a one-time 3¢ free start. Turning it off deletes them. Anthropic may keep requests for up to 30 days.
-• What comes back: a short note for the next person about the week. It never diagnoses, names causes or suggests treatment or medicine changes.
-Victis built and tuned this server over a year and a half, which is why it isn't free to run.
+The app never uses the internet: not for the log, the shift write-up, hand-offs, printing, the About card or backups. It doesn't even ask for internet access. The camera is used only while you scan codes, and nothing it sees is kept.
 
 FREE
 
-Caregiver Life is free. The only paid part is the optional hand-off note, with AI blocks that never expire.
+Caregiver Life is free, with nothing to buy. No AI, no account, nothing sent anywhere.
 
 Caregiver Life records what the family notes. It doesn't decide doses and it doesn't give medical advice. Always follow the label and the doctor. In an emergency, call your local emergency number.

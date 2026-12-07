@@ -8,9 +8,10 @@
  *   visits[]    { id, personId, at, with, where, why, outcome, done, by, updatedAt }   appointments
  *   entries[]   log.js entries; a med entry carries medId, status given|missed|refused and by
  *   ice{}       personId -> About card (ice.js fields: allergies, conditions, doctor, contacts...), with updatedAt
+ *   writeups[]  shift write-ups, see writeup.js
  *   handoffs[]  { id, personId, dir "gave"|"got", at, by, other, count }   the hand-offs made on this phone
  *   deleted[]   { id, at }   what was deleted, so a hand-off can carry the delete to the next phone (sync.js)
- *   settings    { myName, aiKey, balance, theme, textSize, welcomed }
+ *   settings    { myName, theme, textSize, welcomed, lastBackup }
  */
 (function (root) {
   "use strict";
@@ -28,9 +29,10 @@
       meds: [],
       visits: [],
       ice: {},
+      writeups: [],
       handoffs: [],
       deleted: [],
-      settings: { myName: "", aiKey: "", balance: null },
+      settings: { myName: "" },
     };
   }
 
@@ -74,6 +76,7 @@
     data.meds = data.meds.filter(keep);
     data.visits = data.visits.filter(keep);
     data.handoffs = (data.handoffs || []).filter(keep);
+    data.writeups = (data.writeups || []).filter(keep);
     delete data.ice[id];
     if (data.activePerson === id) data.activePerson = data.people.length ? data.people[0].id : "";
   }

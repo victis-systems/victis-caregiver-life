@@ -3,16 +3,15 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      INTERNET ("normal", no prompt) is used only by the optional AI hand-off note,
-        after the person taps Send on a screen that shows exactly what goes. The log,
-        hand-offs (codes, printed sheet, file), printing and the About card all work
-        offline. See the NON-FREE NETWORK section of the F-Droid description and PRIVACY.md.
+      No internet. The log, the shift write-up, hand-offs (codes, printed sheet,
+        file), printing, the About card and backups all work on the phone. The
+        INTERNET line below strips it if a library (Capacitor) tries to add it.
       CAMERA is asked for only when the person taps "Scan with the camera" to read
         another phone's hand-off codes. Nothing is recorded or kept; the picture
         never leaves the phone.
       Links (videos, the donation page) open in the phone's own browser.
     -->
-    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />

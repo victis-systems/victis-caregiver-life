@@ -57,8 +57,14 @@ test.afterEach(async ({ page }) => {
 test("delete everything, then Undo brings it all back", async ({ page }) => {
   await addNote(page, "Ate a full breakfast");
   await addMed(page, "Sample Pill");
+  await page.locator('nav [data-tab="today"]').click();
+  await page.locator('[data-act="writeup-open"]').click();
+  await page.locator('[data-wchoice="overall:good"]').click();
+  await page.locator('[data-act="writeup-save"]').click();
+  // Data saved by the version with the AI note still held its key: it's dropped when the app opens.
   await page.evaluate(() => { const d = JSON.parse(localStorage.getItem("victis-caregiver-life")); d.settings.aiKey = "vk_test_key"; localStorage.setItem("victis-caregiver-life", JSON.stringify(d)); });
   await page.reload();
+  expect(await page.evaluate(() => localStorage.getItem("victis-caregiver-life"))).not.toContain("vk_test_key");
   await wipe(page);
   expect(await page.evaluate((k) => localStorage.getItem(k), UNDO_KEY)).not.toContain("vk_test_key");
   await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
@@ -68,7 +74,8 @@ test("delete everything, then Undo brings it all back", async ({ page }) => {
   await page.locator('nav [data-tab="today"]').click();
   await expect(page.locator(".dose", { hasText: "Sample Pill" })).toBeVisible();
   await expect(page.getByText("Grandma Example").first()).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("victis-caregiver-life")).settings.aiKey)).toBe("vk_test_key");
+  await page.locator('nav [data-tab="handoff"]').click();
+  await expect(page.locator("#writeup-card")).toContainText("Overall, it was a good day for Grandma Example.");
 });
 
 test("after delete everything, it can be brought back from the welcome screen, even after closing the app", async ({ page }) => {

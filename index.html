@@ -2,6 +2,8 @@
 <html lang="en" data-theme="dark" data-size="normal">
 <head>
   <meta charset="UTF-8" />
+  <!-- The app makes no network requests: fetch, XHR, WebSocket and beacons may reach only the app's own files. -->
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Caregiver Life</title>
   <meta name="description" content="One care log for the family: medicines given, appointments and notes, handed to the next person by QR code or a printed sheet. Free, offline, no account, no server." />
@@ -121,8 +123,14 @@
     .paper { background: #fff; color: #111; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 10px 0; }
     .paper.show { border-radius: 0; margin: 0 -16px; }
     .paper.show .vc-summary { font-size: 1.0625rem; }
-    .ai-text { white-space: pre-wrap; background: var(--bg2); border-radius: 12px; padding: 12px; font-size: 0.9375rem; }
-    pre.sent { white-space: pre-wrap; word-break: break-word; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font: 0.875rem/1.5 var(--font); max-height: 40vh; overflow: auto; }
+
+    /* Shift write-up */
+    .btn.wide { width: 100%; }
+    .writeup-text p { margin: 6px 0; }
+    .writeup-today summary { cursor: pointer; min-height: 32px; padding: 2px 0; }
+    fieldset.wu { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px 12px; margin: 12px 0; min-width: 0; }
+    fieldset.wu legend { font-weight: 600; font-size: 1.0625rem; padding: 0 6px; }
+    fieldset.wu textarea { margin-top: 6px; }
     .show-bar { position: sticky; top: 0; z-index: 5; display: flex; gap: 12px; align-items: center; background: var(--bg); padding: 8px 0; }
     .show-qs { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0 12px; }
     .show-qs .q { display: block; width: 100%; text-align: left; min-height: 48px; background: none; border: none; border-bottom: 1px solid var(--line); padding: 10px 2px; font-size: 1.0625rem; }
@@ -256,8 +264,8 @@
   <script src="js/core/log.js"></script>
   <script src="js/core/summary.js"></script>
   <script src="js/core/ice.js"></script>
-  <script src="js/core/brain.js"></script>
   <script src="js/core/care.js"></script>
+  <script src="js/core/writeup.js"></script>
   <script src="js/core/sync.js"></script>
   <script src="js/core/handoff.js"></script>
   <script src="lib/qrcode.js"></script>

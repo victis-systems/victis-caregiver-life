@@ -1,8 +1,7 @@
 /*
  * Victis Care core: the one-page visit summary, built on the phone from the log. Plain code, no AI.
  *
- * text()  the summary as plain lines. This is also exactly what the optional AI block sends to the brain, so the
- *         person can read every word before it goes. It never holds their name, birth date, contacts or doctor.
+ * text()  the summary as plain lines. It never holds their name, birth date, contacts or doctor.
  * html()  the printable page, for the printer, a PDF, or showing the screen at the visit.
  */
 (function (root) {
@@ -79,7 +78,7 @@
   /**
    * The printable page.
    * @param {object} b from build()
-   * @param {{ name?, dob?, allergies?, conditions?, meds?: Array<{name,dose}>, visitDate?, doctor?, reason?, ai?, app? }} extra
+   * @param {{ name?, dob?, allergies?, conditions?, meds?: Array<{name,dose}>, visitDate?, doctor?, reason?, app? }} extra
    */
   // Doctor Visit Life writes as the patient ("My questions"). Caregiver Life writes as the family (voice "they").
   var WORDS = {
@@ -99,10 +98,6 @@
       "Log: " + e(U.fmtRange(b.from, b.to, now)) + " (" + U.plural(s.days, "day") + " logged)",
     ].filter(Boolean).join(" · ") + "</p></header>");
     if (extra.reason) h.push("<section><h2>" + e(W.why) + "</h2><p>" + e(extra.reason) + "</p></section>");
-    if (extra.ai) {
-      h.push('<section class="vc-ai"><h2>Summary <small>(written by AI from the log; check it against the details below)</small></h2>' +
-        extra.ai.split(/\n+/).map(function (l) { return "<p>" + e(l) + "</p>"; }).join("") + "</section>");
-    }
     h.push("<section><h2>Symptoms</h2>");
     if (s.symptoms.length) {
       h.push('<table><thead><tr><th>Symptom</th><th>Days</th><th>Usual</th><th>Worst</th><th>Trend</th></tr></thead><tbody>');
@@ -152,7 +147,7 @@
     ".vc-summary h2 small{font-weight:normal;color:#555;font-size:12px}" +
     ".vc-summary p{margin:4px 0}.vc-summary ul{margin:4px 0;padding-left:20px}.vc-summary .vc-qs{list-style:none;padding-left:4px}" +
     ".vc-summary table{border-collapse:collapse;width:100%;font-size:13px}.vc-summary th,.vc-summary td{text-align:left;border-bottom:1px solid #e3e3e3;padding:3px 6px 3px 0}" +
-    ".vc-summary .vc-who{font-size:16px;font-weight:600}.vc-summary .vc-meta{color:#444}.vc-summary .vc-ai{background:#f3f6fa;padding:4px 10px;border-radius:6px}" +
+    ".vc-summary .vc-who{font-size:16px;font-weight:600}.vc-summary .vc-meta{color:#444}" +
     ".vc-summary .vc-notes{color:#333;font-size:13px}.vc-summary footer{margin-top:14px;color:#666;font-size:11px}" +
     "@media print{.vc-summary{padding:0}@page{margin:14mm}}";
 

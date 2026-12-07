@@ -2,7 +2,10 @@
  * Victis Care core: handing the log from one phone to the next, with no server and no account.
  *
  * pack()     what one person's log looks like as a hand-off: their medicines, appointments and About card in full,
- *            and the log entries changed since a day (or all of them), plus what was deleted.
+ *            the log entries and shift write-ups changed since a day (or all of them), plus what was deleted.
+ *            writeups[] was added after the first release without changing the format: it's one more optional list in
+ *            the same JSON (still v 1, still VCL1 codes). Older phones ignore it, and hand-offs from older phones,
+ *            which don't have it, still merge here.
  * merge()    puts a hand-off into this phone's data. Matching is by id; when both phones changed the same thing, the
  *            newer change wins. Nothing on this phone is lost except what the other phone deleted.
  * encode()   turns a hand-off into short text parts for QR codes: JSON, squeezed (deflate) when the phone can, and
@@ -13,13 +16,14 @@
 (function (root) {
   "use strict";
   var VC = (root.VictisCare = root.VictisCare || {});
-  var U = VC.util, L = VC.log, C = VC.care, I = VC.ice;
+  var U = VC.util, L = VC.log, C = VC.care, I = VC.ice, W = VC.writeup;
 
   var KIND = "victis-care-handoff";
   var PREFIX = "VCL1";
   var PART_CHARS = 480; // about a version 15 QR code at medium error correction: easy for a phone camera
   var MAX_PARTS = 60;
   var MAX_PACKET_CHARS = 2 * 1024 * 1024;
+  var MAX_WRITEUPS = 20; // the newest write-ups a hand-off carries
 
   // ---- Making and reading a hand-off --------------------------------------------------------------------------------
   /**
@@ -35,8 +39,9 @@
     var changed = function (x) { return !since || new Date(x.updatedAt || x.at || 0).getTime() >= since; };
     var mine = function (x) { return x.personId === personId; };
     var ice = data.ice[personId] ? JSON.parse(JSON.stringify(data.ice[personId])) : null;
-    var ids = {};
-    data.entries.concat(data.meds, data.visits).forEach(function (x) { ids[x.id] = true; });
+    var writeups = W.of(data, personId);
+    var newestWriteup = writeups[0];
+    writeups = writeups.filter(function (w) { return w === newestWriteup || changed(w); }).slice(0, MAX_WRITEUPS);
     return {
       t: KIND,
       v: 1,
@@ -49,6 +54,7 @@
       meds: data.meds.filter(mine),
       appts: data.visits.filter(mine),
       ice: ice,
+      writeups: writeups,
       // Deletes travel for 60 days, so a phone that was away a while still hears about them.
       deleted: (data.deleted || []).filter(function (d) {
         return Date.now() - new Date(d.at).getTime() < 60 * 86400000 && (!since || new Date(d.at).getTime() >= since - 86400000);
@@ -60,7 +66,7 @@
   function check(p) {
     if (!p || p.t !== KIND || !p.person || typeof p.person.id !== "string") throw new Error("That isn't a hand-off from Caregiver Life.");
     if (p.v > 1) throw new Error("That hand-off is from a newer Caregiver Life. Update the app on this phone first.");
-    ["entries", "meds", "appts", "deleted"].forEach(function (k) { if (!Array.isArray(p[k])) p[k] = []; });
+    ["entries", "meds", "appts", "deleted", "writeups"].forEach(function (k) { if (!Array.isArray(p[k])) p[k] = []; });
     return p;
   }
 
@@ -74,6 +80,7 @@
       entries: p.entries.length,
       meds: p.meds.filter(function (m) { return m && m.active !== false; }).length,
       appts: p.appts.length,
+      writeups: p.writeups.length,
     };
   }
 
@@ -99,12 +106,13 @@
     check(p);
     var res = { personId: "", added: 0, updated: 0, removed: 0, skipped: 0 };
     var pid = p.person.id;
+    if (!Array.isArray(data.writeups)) data.writeups = [];
     var local = C.byId(data.people, pid);
     if (!local && intoPersonId) {
       var into = C.byId(data.people, intoPersonId);
       if (!into) throw new Error("That person isn't on this phone any more.");
       // Re-file everything of the local person under the shared id.
-      ["entries", "meds", "visits", "handoffs"].forEach(function (k) {
+      ["entries", "meds", "visits", "handoffs", "writeups"].forEach(function (k) {
         (data[k] || []).forEach(function (x) { if (x.personId === intoPersonId) x.personId = pid; });
       });
       if (data.ice[intoPersonId]) { data.ice[pid] = data.ice[intoPersonId]; delete data.ice[intoPersonId]; }
@@ -129,7 +137,7 @@
       gone[d.id] = d.at;
       if (!C.isDeleted(data, d.id)) data.deleted.push({ id: d.id, at: d.at || new Date().toISOString() });
     });
-    ["entries", "meds", "visits"].forEach(function (k) {
+    ["entries", "meds", "visits", "writeups"].forEach(function (k) {
       data[k] = data[k].filter(function (x) {
         if (!(x.id in gone) || x.personId !== pid) return true;
         if (newer(x, { at: gone[x.id] })) return true; // changed here after the other phone deleted it
@@ -153,6 +161,7 @@
     take(data.entries, p.entries, function (x) { var c = L.clean(x); c.personId = pid; return c; });
     take(data.meds, p.meds, tidyMed);
     take(data.visits, p.appts, tidyAppt);
+    take(data.writeups, p.writeups, W.clean);
 
     if (p.ice && typeof p.ice === "object") {
       var mineIce = data.ice[pid];
