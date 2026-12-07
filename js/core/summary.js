@@ -142,7 +142,7 @@
 
   /** The page's own styles, shared by the screen preview, the printout and the PDF. */
   var CSS =
-    ".vc-summary{font:14px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#111;background:#fff;padding:24px;max-width:760px;margin:0 auto}" +
+    ".vc-summary{font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#111;background:#fff;padding:24px;max-width:760px;margin:0 auto}" +
     ".vc-summary h1{font-size:22px;margin:0}.vc-summary h2{font-size:15px;margin:14px 0 4px;border-bottom:1px solid #ccc;padding-bottom:2px}" +
     ".vc-summary h2 small{font-weight:normal;color:#555;font-size:12px}" +
     ".vc-summary p{margin:4px 0}.vc-summary ul{margin:4px 0;padding-left:20px}.vc-summary .vc-qs{list-style:none;padding-left:4px}" +

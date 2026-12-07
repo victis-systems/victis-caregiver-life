@@ -103,7 +103,7 @@
     var ls = lines(card, true);
     var pad = Math.round(w * 0.07), inner = w - pad * 4;
     var size = Math.round(w * 0.04), lab = Math.round(size * 0.72), gap = Math.round(size * 0.5);
-    var font = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    var font = "system-ui, -apple-system, 'Segoe UI', sans-serif";
     // Measure first, so the card can sit in the lower part of the screen.
     var rows = [];
     ls.forEach(function (l) {
