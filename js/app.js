@@ -135,13 +135,15 @@
   // ---- Render -----------------------------------------------------------------------------------------------
   var TAB_NAMES = { today: "Today", log: "Log", handoff: "Hand off", more: "More" };
   function welcomed() { return !!data().settings.welcomed; }
+  // The first screen (the welcome, then Today) ends with this plain link. The phone's browser opens it; nothing is fetched.
+  var CREATED_BY = '<p class="made-by"><a href="https://victis.systems" target="_blank" rel="noopener noreferrer">Created by Victis Systems</a></p>';
   function render() {
     var app = document.getElementById("app");
     var hadSheet = !document.getElementById("sheet").hidden;
     var nav = document.getElementById("nav");
     applyLook();
     if (!welcomed()) {
-      app.innerHTML = viewWelcome();
+      app.innerHTML = viewWelcome() + CREATED_BY;
       nav.hidden = true;
       document.title = "Welcome · " + APP;
     } else if (ui.qr) {
@@ -156,7 +158,7 @@
       placeVideo();
     } else {
       nav.hidden = false;
-      app.innerHTML = ui.tab === "log" ? viewLog() : ui.tab === "handoff" ? viewHandoff() : ui.tab === "more" ? viewMore() : viewToday();
+      app.innerHTML = ui.tab === "log" ? viewLog() : ui.tab === "handoff" ? viewHandoff() : ui.tab === "more" ? viewMore() : viewToday() + CREATED_BY;
       document.title = TAB_NAMES[ui.tab] + " · " + APP;
     }
     document.querySelectorAll("#nav button").forEach(function (b) {

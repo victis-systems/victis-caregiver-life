@@ -419,7 +419,7 @@ test("no network but Report a bug: nothing else in the app calls fetch, XHR, bea
   assert.deepEqual([...new Set(kit.match(/https?:\/\/[a-z0-9.-]+/gi))], ["https://bugs.victis.systems"]);
   const files = ["index.html", ...fs.readdirSync(path.join(root, "js")).filter((f) => f.endsWith(".js") && f !== "victis-report-bug.js").map((f) => "js/" + f),
     ...fs.readdirSync(path.join(root, "js", "core")).map((f) => "js/core/" + f)];
-  const bad = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource|importScripts|https?:\/\/(?!www\.w3\.org\/2000\/svg|www\.youtube\.com\/results|dollardonationclub\.com\/|github\.com\/victis-systems\/|bugs\.victis\.systems")/;
+  const bad = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource|importScripts|https?:\/\/(?!www\.w3\.org\/2000\/svg|www\.youtube\.com\/results|dollardonationclub\.com\/|github\.com\/victis-systems\/|bugs\.victis\.systems"|victis\.systems")/;
   for (const f of files) {
     const lines = fs.readFileSync(path.join(root, f), "utf8").split("\n");
     lines.forEach((l, i) => assert.ok(!bad.test(l), f + ":" + (i + 1) + " " + l.trim().slice(0, 100)));

@@ -320,3 +320,56 @@ test("Report a bug sends only on Send, and one written offline waits and goes wh
   expect(posts).toHaveLength(2);
   expect(posts[1].body.description).toBe("The printed sheet is missing the evening doses.");
 });
+
+// "Created by Victis Systems": a plain link at the bottom of the first screen (the welcome, then Today). The phone's
+// browser opens it (a new tab here); the app's own page stays put. The site is faked: nothing reaches victis.systems.
+const madeBy = (page) => page.getByRole("link", { name: "Created by Victis Systems" });
+async function expectMadeBy(page) {
+  await expect(madeBy(page)).toHaveCount(1);
+  await expect(madeBy(page)).toHaveAttribute("href", "https://victis.systems");
+  await expect(madeBy(page)).toHaveAttribute("target", "_blank");
+  expect((await madeBy(page).getAttribute("rel")).split(/\s+/)).toEqual(expect.arrayContaining(["noopener", "noreferrer"]));
+  // Scrolled to the very bottom, nothing (the tab bar included) covers it.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  expect(await madeBy(page).evaluate((a) => {
+    const r = a.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && a.contains(hit);
+  })).toBe(true);
+}
+
+test("welcome screen ends with the Created by Victis Systems link", async ({ page }) => {
+  await expectMadeBy(page);
+});
+
+test("Today ends with the Created by Victis Systems link, in every look and text size, and only on Today", async ({ page }) => {
+  await expectMadeBy(page);
+  for (const size of ["large", "xl"]) {
+    await page.evaluate((s) => document.documentElement.setAttribute("data-size", s), size);
+    await expectMadeBy(page);
+  }
+  for (const tab of ["log", "handoff", "more"]) {
+    await page.locator(`nav [data-tab="${tab}"]`).click();
+    await expect(madeBy(page)).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "Light", exact: true }).click();
+  await page.locator('nav [data-tab="today"]').click();
+  await expectMadeBy(page);
+  const [fg, bg] = await madeBy(page).evaluate((a) => [getComputedStyle(a).color, getComputedStyle(document.body).backgroundColor]);
+  expect(fg).not.toBe(bg);
+});
+
+test("tapping Created by Victis Systems opens victis.systems in a new tab and leaves the app where it was", async ({ page, context }) => {
+  const asked = [];
+  await context.route("https://victis.systems/**", (route) => {
+    asked.push({ url: route.request().url(), referer: route.request().headers().referer || "" });
+    return route.fulfill({ status: 200, contentType: "text/html", body: "<title>Victis Systems</title>" });
+  });
+  const appUrl = page.url();
+  const [tab] = await Promise.all([context.waitForEvent("page"), madeBy(page).click()]);
+  await tab.waitForLoadState();
+  expect(tab.url()).toBe("https://victis.systems/");
+  expect(page.url()).toBe(appUrl);
+  expect(asked).toEqual([{ url: "https://victis.systems/", referer: "" }]);
+  await expect(page.locator('nav [data-tab="today"]')).toHaveAttribute("aria-current", "page");
+});
