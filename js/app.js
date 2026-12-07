@@ -4,8 +4,9 @@
  * Tabs: Today (doses due, appointments, quick notes), Log (everything written down, by who), Hand off (give the log to
  * the next family member as QR codes, a printed sheet or a file, or receive one), More (people, medicines, About card,
  * AI blocks, backup, look, help).
- * Everything lives on the phone in localStorage. There is no server and no account. The only network call is the
- * optional AI hand-off note, after a tap that shows exactly what will be sent (no names).
+ * Everything lives on the phone in localStorage. There is no server and no account. The only network calls are the
+ * optional AI hand-off note, after a tap that shows exactly what will be sent (no names), and Report a bug on More
+ * (js/victis-report-bug.js), only when the person taps Send.
  */
 (function () {
   "use strict";
@@ -634,7 +635,7 @@
       '<p class="small">Light or dark</p>' + choiceChips("Light or dark", THEMES, s.theme || "dark") + "</div>";
 
     h += '<h2>Help</h2><div class="card">' + helpList("") +
-      '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button></div></div>';
+      '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button><button class="btn ghost" data-act="report-bug">Report a bug</button></div></div>';
 
     h += '<h2>AI blocks</h2><div class="card">' +
       '<p class="small" style="margin-top:0">Everything in this app works without the internet. The one paid part is the AI hand-off note, which uses AI blocks.</p>' +
@@ -677,7 +678,7 @@
 
     h += '<h2>About</h2><div class="card small">' +
       '<p style="margin-top:0">' + APP + " " + VERSION + " is a free Victis app. No account, no ads, no tracking, no server.</p>" +
-      "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The only thing ever sent online is the AI hand-off note, after you tap Send: the log for the period with the names taken out goes to the Victis AI server, which uses the Anthropic API to write the note. Unless you turn on Help teach the Victis AI, the Victis server doesn't keep it; it keeps only your AI block balance. With it on, what was sent and the note are kept there for up to a year under an anonymous id to make the AI better. Anthropic may keep requests for up to 30 days.</p>" +
+      "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The only things ever sent online are the AI hand-off note and a bug report, each only after you tap Send. Report a bug sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems). A report written with no connection waits on the phone and goes when it's back online. For the AI hand-off note, the log for the period with the names taken out goes to the Victis AI server, which uses the Anthropic API to write the note. Unless you turn on Help teach the Victis AI, the Victis server doesn't keep it; it keeps only your AI block balance. With it on, what was sent and the note are kept there for up to a year under an anonymous id to make the AI better. Anthropic may keep requests for up to 30 days.</p>" +
       "<p>After Delete everything, a copy stays on this phone only for 30 days so it can be brought back from More. You can clear it there.</p>" +
       "<p>This app records what the family notes. It isn't medical advice and it doesn't decide doses. In an emergency, call your local emergency number.</p>" +
       '<p><a href="https://github.com/victis-systems/victis-caregiver-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0). QR codes made with qrcode-generator (MIT) and read with jsQR (Apache-2.0).</p></div>';
@@ -1406,6 +1407,7 @@
       case "export": exportBackup(); break;
       case "import": { var fim = document.getElementById("f-import"); if (fim) fim.click(); break; }
       case "welcome-again": d.settings.welcomed = false; save(); render(); break;
+      case "report-bug": if (window.VictisReportBug) window.VictisReportBug.open(); break;
       case "undo-clear":
         askConfirm("This deletes the undo copy from this phone. What was deleted can't be brought back after this.", "Clear the undo copy", function () {
           store.clearUndo();
@@ -1509,13 +1511,15 @@
 
   /** Android's back button (and Escape): close the top thing first. Returns true when it handled it. */
   window.caregiverBack = function () {
+    // The Report a bug screen sits on top of everything: Back closes it first (it closes on Escape).
+    if (document.querySelector(".vrb-back")) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); return true; }
     if (ui.sheet) { closeSheet(); return true; }
     if (ui.qr) { closeQr(); render(); return true; }
     if (ui.scan) { closeScan(); render(); return true; }
     if (welcomed() && ui.tab !== "today") { ui.tab = "today"; render(); return true; }
     return false;
   };
-  window.addEventListener("keydown", function (ev) { if (ev.key === "Escape") window.caregiverBack(); });
+  window.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !ev.defaultPrevented) window.caregiverBack(); });
   // The camera stops when the app goes to the background, and Today refreshes when it comes back.
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
@@ -1535,6 +1539,8 @@
   }, 60000);
 
   render();
+  // Report a bug (More, under Help): sends only on Send; one written offline waits on the phone and goes when it's back online.
+  if (window.VictisReportBug) window.VictisReportBug.init({ app: "victis-caregiver-life", name: APP, version: VERSION });
   // A delete of what this app taught that couldn't reach the server last time is tried again now.
   brain.flushForget().then(function (ok) { if (ok && ui.tab === "more") render(); });
 })();

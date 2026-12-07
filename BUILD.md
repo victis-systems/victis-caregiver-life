@@ -7,7 +7,7 @@ The Android app lives in `android-app/`. It wraps the web app (`index.html` and 
 | App ID (package name) | `systems.victis.caregiverlife` |
 | Target and compile SDK | Android 16 (API 36) |
 | Minimum Android version | 7.0 (API 24) |
-| Permissions | `INTERNET` (the optional AI hand-off note only), `CAMERA` (only while scanning hand-off codes) |
+| Permissions | `INTERNET` (the optional AI hand-off note and Report a bug only), `CAMERA` (only while scanning hand-off codes) |
 
 ## What you need
 

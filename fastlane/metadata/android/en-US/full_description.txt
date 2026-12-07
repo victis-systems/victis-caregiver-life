@@ -30,11 +30,12 @@ The log, hand-offs, printing, the About card and backups never use the internet.
 
 NON-FREE NETWORK SERVICES
 
-One optional feature uses the internet: "Hand-off note" on the Hand off tab. It is paid with AI blocks; everything else is free and works without it. A switch on the More tab, Help teach the Victis AI, is off by default.
+Two optional things use the internet: "Hand-off note" on the Hand off tab, and Report a bug on the More tab (below). The hand-off note is paid with AI blocks; everything else is free and works without it. A switch on the More tab, Help teach the Victis AI, is off by default.
 • What goes to the server, only after you tap Send: the hand-off as plain text, which the app shows you on that screen first (medicines and doses, notes, symptoms, mood, questions and appointment times for the dates you picked). Names are left out: not the person's, not the family's, not the doctor's, and no addresses, phone numbers or About card. Notes go as you typed them. The app also sends a random AI key so the server can count your AI blocks; it isn't tied to your name or email.
 • Where it goes: the Victis AI server (systems-api.victis.systems), which is not open source. It passes the text to the Anthropic API to write the reply; the Victis server doesn't keep the text unless you turn on Help teach the Victis AI. With it on, the text and the note are kept up to a year under an anonymous id to improve the AI, and you get a one-time 3¢ free start. Turning it off deletes them. Anthropic may keep requests for up to 30 days.
 • What comes back: a short note for the next person about the week. It never diagnoses, names causes or suggests treatment or medicine changes.
 Victis built and tuned this server over a year and a half, which is why it isn't free to run.
+• Report a bug: Report a bug sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online. The intake is not open source; it removes email addresses, links and long numbers and doesn't keep who sent it.
 
 FREE
 

@@ -12,7 +12,7 @@ Everything you put in the app: the people you look after, medicines and doses, n
 
 A hand-off goes straight from you to the next person: QR codes on your screen, a printed sheet, or a file you send. It never passes through Victis. Without a lock word, anyone who has the codes, the sheet or the file can read the log in it. With a lock word, it's encrypted on your phone (AES-GCM, with a key made from the word) and only someone who knows the word can open it.
 
-## The one thing that can leave your phone
+## The hand-off note: what can leave your phone
 
 "Hand-off note" on the Hand off tab is optional and paid with AI blocks. It only runs when you tap Send, on a screen that shows every word that will go:
 
@@ -24,9 +24,13 @@ A hand-off goes straight from you to the next person: QR codes on your screen, a
 
 You can remove your AI key from the phone and the server on the More tab.
 
+## Report a bug
+
+"Report a bug" on the More tab, under Help, shows exactly what will be sent before you send it. Report a bug sends your words, the app version and the Android version to the Victis bug intake (`bugs.victis.systems`), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online. No name, email, care notes or anything else from the log goes with it. The intake removes email addresses, links and long numbers from the words, doesn't keep who sent it, and passes the report on to the people who fix the app.
+
 ## Permissions
 
-- **Internet**: only for the hand-off note above.
+- **Internet**: only for the hand-off note and Report a bug above.
 - **Camera**: only while you scan another phone's hand-off codes. Nothing is recorded or kept.
 
 ## Links

@@ -195,3 +195,55 @@ test("every button and field has a name a screen reader can read", async ({ page
     expect(unnamed, tab).toEqual([]);
   }
 });
+
+test("Report a bug sends only on Send, and one written offline waits and goes when back online", async ({ page, context }) => {
+  // The Victis bug intake is faked: nothing in this test reaches bugs.victis.systems.
+  const posts = [];
+  let intakeUp = true;
+  await page.route("https://bugs.victis.systems/**", (route) => {
+    if (!intakeUp) return route.abort("internetdisconnected");
+    if (route.request().method() === "POST") posts.push({ url: route.request().url(), body: JSON.parse(route.request().postData()) });
+    return route.fulfill({ status: 202, contentType: "application/json", body: '{"ok":true}', headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  const pending = () => page.evaluate(() => window.VictisReportBug.pendingCount());
+
+  await page.locator('nav [data-tab="more"]').click();
+  await page.locator('[data-act="report-bug"]').click();
+  const box = page.getByRole("dialog", { name: "Report a bug" });
+  await expect(box).toBeVisible();
+  await expect(box.locator(".vrb-send")).toBeDisabled();
+  await box.locator("#vrb-text").fill("Tapped Given on a made-up dose and the Today list went blank.");
+  await expect(box.locator(".vrb-what")).toContainText("Caregiver Life");
+  await expect(box.locator(".vrb-what")).toContainText("1.0.1");
+  expect(posts).toHaveLength(0); // nothing goes before Send
+  await box.locator(".vrb-send").click();
+  await expect(box.getByRole("status")).toContainText("it is sent");
+  expect(posts).toHaveLength(1);
+  expect(posts[0].url).toBe("https://bugs.victis.systems/report");
+  expect(Object.keys(posts[0].body).sort()).toEqual(["android", "app", "description", "version"]);
+  expect(posts[0].body).toMatchObject({ app: "victis-caregiver-life", version: "1.0.1", description: "Tapped Given on a made-up dose and the Today list went blank." });
+  expect(await pending()).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  await expect(page.locator('[data-act="report-bug"]')).toBeVisible(); // Escape closed only the report screen, not More
+
+  // Offline: it waits on the phone.
+  intakeUp = false;
+  await context.setOffline(true);
+  await page.locator('[data-act="report-bug"]').click();
+  await box.locator("#vrb-text").fill("The printed sheet is missing the evening doses.");
+  await box.locator(".vrb-send").click();
+  await expect(box.getByRole("status")).toContainText("offline");
+  expect(await pending()).toBe(1);
+  expect(posts).toHaveLength(1);
+  // Android's Back closes the report screen first.
+  expect(await page.evaluate(() => window.caregiverBack())).toBe(true);
+  await expect(box).toHaveCount(0);
+
+  // Back online: it sends by itself.
+  intakeUp = true;
+  await context.setOffline(false);
+  await expect.poll(pending, { timeout: 15_000 }).toBe(0);
+  expect(posts).toHaveLength(2);
+  expect(posts[1].body.description).toBe("The printed sheet is missing the evening doses.");
+});
