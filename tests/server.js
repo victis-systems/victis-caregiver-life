@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 const port = Number(process.argv[2] || 4181);
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json',
-  '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2',
 };
 
 http.createServer((req, res) => {

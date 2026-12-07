@@ -17,7 +17,7 @@ const www = join(appDir, "www");
 // already local, and a service worker cache could keep serving an old version
 // after an update.
 const files = ["index.html", "manifest.json", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
-const optional = [];
+const optional = ["fonts"]; // fonts/: the bundled Inter (no Google fonts, Derek 2026-12-07)
 
 // Every cdnjs library the page can load, and where its copy comes from.
 // Caregiver Life's page loads none (its QR libraries live in lib/), so
@@ -39,7 +39,7 @@ for (const f of files) {
 }
 for (const f of optional) {
   const src = join(repoDir, f);
-  if (existsSync(src)) cpSync(src, join(www, f));
+  if (existsSync(src)) cpSync(src, join(www, f), { recursive: true });
 }
 // Any other script, stylesheet or data file the page keeps next to
 // index.html (for example a local jszip.min.js) comes along too.

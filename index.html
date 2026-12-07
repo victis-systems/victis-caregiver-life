@@ -12,7 +12,13 @@
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon-192.png" />
   <style>
-    /* System fonts only: nothing is loaded from outside the app. */
+    /* Inter (SIL Open Font License 1.1, by Rasmus Andersson; fonts/LICENSE-Inter.txt), shipped inside the app so the
+       phone's own font isn't used and nothing is loaded from outside the app (Derek, 2026-12-07: "Inter in all apps"). */
+    @font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/Inter-Regular.woff2) format("woff2"); }
+    @font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url(fonts/Inter-SemiBold.woff2) format("woff2"); }
+    @font-face { font-family: "Inter"; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/Inter-Bold.woff2) format("woff2"); }
+    /* Report a bug: the kit's sheet names system-ui, so Inter is put first here without editing the kit's copy. */
+    body .vrb { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; }
     :root {
       --bg: #0A0A0F;
       --bg2: #12151d;
@@ -36,7 +42,7 @@
       --toast-bg: #e9eef6;
       --toast-text: #111;
       --radius: 16px;
-      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif;
+      --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif; /* Inter is bundled; no Google fonts (Derek, 2026-12-07) */
     }
     /* Light look: picked in More, or following the phone when it's set to "Follow my phone". */
     :root[data-theme="light"] {
