@@ -12,3 +12,5 @@ One shared care log for the family: medicines given, appointments and notes, han
 It's a Victis Life app: Android first, built for F-Droid, Apache-2.0. The same `index.html` works on a computer: open it in a browser, and use Hand off, Receive with a hand-off file or pictures of the codes. See [BUILD.md](BUILD.md) to build it and [PRIVACY.md](PRIVACY.md) for what leaves the phone (only the AI note, only when you tap Send).
 
 This app records what the family notes. It doesn't decide doses and it doesn't give medical advice.
+
+Note: possible F-Droid upload.
