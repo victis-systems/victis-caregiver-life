@@ -42,6 +42,7 @@
     var writeups = W.of(data, personId);
     var newestWriteup = writeups[0];
     writeups = writeups.filter(function (w) { return w === newestWriteup || changed(w); }).slice(0, MAX_WRITEUPS);
+    var live = liveIds(data);
     return {
       t: KIND,
       v: 1,
@@ -55,9 +56,10 @@
       appts: data.visits.filter(mine),
       ice: ice,
       writeups: writeups,
-      // Deletes travel for 60 days, so a phone that was away a while still hears about them.
+      // Deletes travel for 60 days, so a phone that was away a while still hears about them. A delete of something
+      // that's here again (brought back from Recently deleted) stays behind.
       deleted: (data.deleted || []).filter(function (d) {
-        return Date.now() - new Date(d.at).getTime() < 60 * 86400000 && (!since || new Date(d.at).getTime() >= since - 86400000);
+        return Date.now() - new Date(d.at).getTime() < 60 * 86400000 && (!since || new Date(d.at).getTime() >= since - 86400000) && !live[d.id];
       }),
     };
   }
@@ -131,6 +133,10 @@
     res.personId = pid;
 
     // Deletes first, so a deleted entry isn't brought back by the same hand-off.
+    // A delete only wins over what was last changed before it: something brought back from Recently deleted gets a
+    // new updatedAt, so it's newer than the delete, stays here and travels on to the other phones.
+    var mineGone = {};
+    (data.deleted || []).forEach(function (d) { if (d && typeof d.id === "string") mineGone[d.id] = d.at; });
     var gone = {};
     p.deleted.forEach(function (d) {
       if (!d || typeof d.id !== "string") return;
@@ -149,7 +155,11 @@
     function take(list, incoming, tidy) {
       incoming.forEach(function (raw) {
         if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !raw.id) { res.skipped++; return; }
-        if (raw.id in gone || C.isDeleted(data, raw.id)) { res.skipped++; return; }
+        var t1 = raw.id in gone ? gone[raw.id] : undefined, t2 = mineGone[raw.id];
+        if (t1 !== undefined || t2 !== undefined) {
+          var tomb = t1 === undefined ? t2 : t2 === undefined ? t1 : newer({ at: t1 }, { at: t2 }) ? t1 : t2;
+          if (!newer(raw, { at: tomb })) { res.skipped++; return; }
+        }
         var item;
         try { item = tidy(raw); } catch (e) { res.skipped++; return; }
         item.personId = pid;
@@ -171,7 +181,15 @@
         data.ice[pid] = card;
       }
     }
+    // Whatever is here now is newer than its delete, so that delete doesn't travel on.
+    var live = liveIds(data);
+    data.deleted = data.deleted.filter(function (d) { return !live[d.id]; });
     return res;
+  }
+  function liveIds(data) {
+    var live = {};
+    ["entries", "meds", "visits", "writeups"].forEach(function (k) { (data[k] || []).forEach(function (x) { if (x && x.id) live[x.id] = true; }); });
+    return live;
   }
 
   function str(v, max) { return String(v == null ? "" : v).slice(0, max); }

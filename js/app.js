@@ -84,6 +84,95 @@
   function keepUndo(label, from) {
     try { return store.snapshot(label, from); } catch (err) { toast(err.message); return null; }
   }
+  // ---- Delete protection (js/victis-delete-guard.js, the _kits/delete-guard kit) -------------------------------
+  // Derek, 2026-12-08: "Add it to all apps". Before anything is deleted: the delete PIN when one is set, then a copy
+  // in Recently deleted for 30 days, on this phone only. If the copy can't be kept, nothing is deleted. The undo copy
+  // above stays exactly as it was; this sits beside it.
+  function G() { return window.VictisDeleteGuard || null; }
+  /**
+   * Asks the delete PIN (when one is set), then keeps `payload` in Recently deleted. Resolves { id } when the delete
+   * may go ahead (id is the Recently deleted copy, or null when nothing needed keeping), or null when it mustn't.
+   */
+  function guardDelete(what, kind, label, payload, action) {
+    var g = G();
+    if (!g) return Promise.resolve({ id: null });
+    return g.allow({ what: what, action: action }).then(function (ok) {
+      if (!ok) return null;
+      if (!kind) return { id: null };
+      try { return { id: g.keep({ kind: kind, label: label, data: payload }) }; } catch (err) { toast(err.message); return null; }
+    });
+  }
+  /** Drops a Recently deleted copy when the delete didn't happen after all (or Undo put it back). */
+  function unkeep(gd) { var g = G(); if (g && gd && gd.id) { try { g.remove(gd.id); } catch (err) { /* it goes on its own after 30 days */ } } }
+  function copyOf(x) { return x == null ? x : JSON.parse(JSON.stringify(x)); }
+  var ENTRY_WORDS = { note: "Note", symptom: "Symptom", mood: "Mood", question: "Question", med: "Dose" };
+  function entryLabel(x) {
+    var bits = x.kind === "symptom" || x.kind === "med" ? [x.name, x.kind === "med" ? x.status : ""] : [x.text];
+    var what = bits.filter(Boolean).join(", ").slice(0, 80);
+    return (ENTRY_WORDS[x.kind] || "Entry") + (what ? ": " + what : "") + " (" + (C.personName(data(), x.personId) || "someone") + ", " + U.fmtDay(x.at) + ")";
+  }
+  function personOf(id) { var p = C.byId(data().people, id); return p ? { id: p.id, name: p.name } : null; }
+  /** Everything removing one person deletes, in the same shape as the whole data, for Recently deleted. */
+  function personBundle(d, id) {
+    var mine = function (x) { return x.personId === id; }, ice = {};
+    if (d.ice[id]) ice[id] = d.ice[id];
+    return copyOf({ people: d.people.filter(function (p) { return p.id === id; }), entries: d.entries.filter(mine), meds: d.meds.filter(mine), visits: d.visits.filter(mine), handoffs: (d.handoffs || []).filter(mine), writeups: (d.writeups || []).filter(mine), ice: ice });
+  }
+  /** Puts things back by id; what's already here is left alone. fresh: a new updatedAt, so it wins the next hand-off over the delete. */
+  function putBack(d, list, items, fresh) {
+    if (!Array.isArray(d[list])) d[list] = [];
+    (items || []).forEach(function (x) {
+      if (!x || typeof x.id !== "string" || C.byId(d[list], x.id)) return;
+      x = copyOf(x);
+      if (fresh) x.updatedAt = new Date().toISOString();
+      d[list].push(x);
+      d.deleted = (d.deleted || []).filter(function (z) { return z.id !== x.id; });
+    });
+  }
+  /** A person who was removed since comes back too, so what's brought back has someone to belong to. */
+  function needPerson(d, who) {
+    if (!who || !who.id || C.byId(d.people, who.id)) return;
+    d.people.push({ id: who.id, name: who.name || "Someone", updatedAt: new Date().toISOString() });
+    if (!d.activePerson) d.activePerson = who.id;
+  }
+  /** Brings back one thing from Recently deleted. True once it's back (then it leaves Recently deleted). */
+  function restoreDeleted(item) {
+    var d = data(), x = item.data || {};
+    try {
+      if (item.kind === "entry" || item.kind === "appt" || item.kind === "writeup") {
+        var list = { entry: "entries", appt: "visits", writeup: "writeups" }[item.kind], it = x[item.kind];
+        if (!it || !it.id) return false;
+        needPerson(d, x.person);
+        putBack(d, list, [it], true);
+      } else if (item.kind === "handoff") {
+        (x.items || []).forEach(function (h) { needPerson(d, h.person); putBack(d, h.list, [h.item], true); });
+      } else if (item.kind === "person" || item.kind === "everything") {
+        if (!store.hasContent()) {
+          // Nothing here now (after Delete everything): it all comes back as it was. How the app looks stays as it is.
+          var keepSettings = copyOf(d.settings);
+          store.restore(JSON.stringify({ kind: "victis-care-backup", app: APP, data: x }), APP);
+          d = data();
+          Object.keys(keepSettings).forEach(function (k) { d.settings[k] = keepSettings[k]; });
+          d.settings.welcomed = true;
+        } else {
+          (x.people || []).forEach(function (p) { if (p && p.id && !C.byId(d.people, p.id)) d.people.push(copyOf(p)); });
+          ["entries", "meds", "visits", "writeups", "handoffs"].forEach(function (k) { putBack(d, k, x[k], false); });
+          Object.keys(x.ice || {}).forEach(function (k) { if (!d.ice[k] || I.isEmpty(d.ice[k])) d.ice[k] = copyOf(x.ice[k]); });
+          (x.deleted || []).forEach(function (z) {
+            var live = ["entries", "meds", "visits", "writeups"].some(function (k) { return C.byId(d[k] || [], z.id); });
+            if (z && z.id && !live && !C.isDeleted(d, z.id)) d.deleted.push(copyOf(z));
+          });
+        }
+        if (!d.activePerson || !C.byId(d.people, d.activePerson)) d.activePerson = d.people.length ? d.people[0].id : "";
+      } else return false;
+    } catch (err) { toast(err.message); return false; }
+    if (!store.save()) { toast("Couldn't save on this phone. Is its storage full?"); return false; }
+    ui.result = null;
+    render();
+    return true;
+  }
+  if (G()) G().init({ app: "victis-caregiver-life", name: APP, restore: restoreDeleted });
+
   /** Brings back the undo copy taken at `at` (an ISO time). */
   function bringBack(at) {
     var list = store.undoList(), i = -1;
@@ -225,7 +314,7 @@
     { id: "people", q: "Can I look after more than one person?", a: "<p>Yes. Under More, add them. The names show at the top so you can switch. Each hand-off is about one person.</p>" },
     { id: "about", q: "What is the About card?", a: "<p>What anyone helping should know: allergies, conditions, medicines, the doctor and who to call. It goes on every hand-off and the doctor's page.</p>" },
     { id: "writeup", q: "What is the shift write-up?", a: "<p>When you go off shift, tap Write the shift hand-off. Tap the buttons that fit (like Ate well or Slept poorly) and fill in any blanks you want. What the app already knows from the log, like doses given or refused and what's due next, is filled in for you; change it if it's not right. Skip anything that doesn't apply.</p><p>The app then writes it up in plain sentences for the next person. It goes on the printed hand-off sheet and with the codes and the file, and you can copy it into a message. It's written on this phone from what you filled in. Nothing is sent anywhere, and it never decides doses or gives medical advice.</p>" },
-    { id: "backup", q: "How do I keep the log safe?", a: "<p>Every hand-off leaves a copy on another phone. You can also save a backup under More now and then. It holds health notes, so treat it like a medical record.</p><p>If you tap Delete everything or remove a person, a copy stays on this phone only for 30 days. Bring it back under More, in Bring back what was deleted, or clear it there.</p>" },
+    { id: "backup", q: "How do I keep the log safe?", a: "<p>Every hand-off leaves a copy on another phone. You can also save a backup under More now and then. It holds health notes, so treat it like a medical record.</p><p>If you tap Delete everything or remove a person, a copy stays on this phone only for 30 days. Bring it back under More, in Bring back what was deleted, or clear it there.</p><p>Everything you delete, from one note or dose to a whole person, also waits in Recently deleted under More for 30 days. You can also set a delete PIN there, so nothing is deleted without it.</p>" },
     { id: "text", q: "Can I make the text bigger?", a: "<p>Yes. Under More, then Look, pick Large or Extra large. You can also pick light or dark there.</p>" },
   ];
   function helpList(open) {
@@ -648,6 +737,13 @@
     h += '<h2>Help</h2><div class="card">' + helpList("") +
       '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button><button class="btn ghost" data-act="report-bug">Report a bug</button></div></div>';
 
+    var gs = G() ? G().status() : null;
+    if (gs) {
+      h += '<h2>Delete protection</h2><div class="card" id="guard-card"><p class="small" style="margin-top:0">An optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only.</p>' +
+        '<p class="small faint">' + (gs.pin ? "Delete PIN is on." : "Delete PIN is off.") + " " + (gs.kept ? U.plural(gs.kept, "thing") + " in Recently deleted." : "Nothing in Recently deleted.") + "</p>" +
+        '<div class="row"><button class="btn" data-act="guard-settings">Delete protection</button><button class="btn ghost" data-act="guard-trash">Recently deleted</button></div></div>';
+    }
+
     var undos = store.undoList();
     if (undos.length) {
       h += '<h2>Bring back what was deleted</h2><div class="card" id="undo-card"><p class="small" style="margin-top:0">A copy of what was deleted is kept on this phone only, for 30 days, so it can be brought back. It isn\'t in backups or hand-offs.</p><ul class="plain">' +
@@ -676,6 +772,7 @@
       "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The shift write-up is written on this phone from the blanks you fill in.</p>" +
       "<p>The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. Report a bug sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online.</p>" +
       "<p>After Delete everything, a copy stays on this phone only for 30 days so it can be brought back from More. You can clear it there.</p>" +
+      "<p>Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only.</p>" +
       "<p>This app records what the family notes. It isn't medical advice and it doesn't decide doses. In an emergency, call your local emergency number.</p>" +
       '<p><a href="https://github.com/victis-systems/victis-caregiver-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0). QR codes made with qrcode-generator (MIT) and read with jsQR (Apache-2.0).</p></div>';
 
@@ -1171,11 +1268,26 @@
   function addIncoming() {
     var p = ui.incoming, d = data();
     if (!p) { closeSheet(); return; }
-    var m = Y.matchPerson(d, p), into = m.exact ? "" : intoChoice(m);
+    var m = Y.matchPerson(d, p), into = m.exact ? "" : intoChoice(m), trialData, trial;
     try {
       // A hand-off that deletes things here keeps an undo copy of this phone's log first (tried on a copy).
-      var trial = Y.merge(JSON.parse(JSON.stringify(d)), JSON.parse(JSON.stringify(p)), into || null);
-      if (trial.removed && !keepUndo("What a hand-off from " + (p.by || "another phone") + " deleted")) return;
+      trialData = JSON.parse(JSON.stringify(d));
+      trial = Y.merge(trialData, JSON.parse(JSON.stringify(p)), into || null);
+    } catch (err) { sheetError(err); return; }
+    if (!trial.removed) { addIncomingNow(p, into, null); return; }
+    // What the hand-off would delete here goes to Recently deleted first (after the delete PIN, when one is set).
+    var gone = [];
+    ["entries", "meds", "visits", "writeups"].forEach(function (k) {
+      (d[k] || []).forEach(function (x) { if (!C.byId(trialData[k] || [], x.id)) gone.push({ list: k, item: copyOf(x), person: personOf(x.personId) }); });
+    });
+    guardDelete("what this hand-off deletes here (" + U.plural(gone.length, "thing") + ")", "handoff", "What a hand-off from " + (p.by || "another phone") + " deleted (" + U.plural(gone.length, "thing") + ")", { items: gone }, "Add the hand-off").then(function (gd) {
+      if (gd) addIncomingNow(p, into, gd);
+    });
+  }
+  function addIncomingNow(p, into, gd) {
+    var d = data();
+    try {
+      if (gd && !keepUndo("What a hand-off from " + (p.by || "another phone") + " deleted")) { unkeep(gd); return; }
       var res = Y.merge(d, p, into || null);
       d.activePerson = res.personId;
       C.recordHandoff(d, { personId: res.personId, dir: "got", by: myName(), other: p.by, count: res.added + res.updated });
@@ -1185,7 +1297,7 @@
       ui.sheet = null;
       render();
       toast("Hand-off added");
-    } catch (err) { sheetError(err); }
+    } catch (err) { unkeep(gd); sheetError(err); }
   }
 
   function copyText(text) {
@@ -1223,17 +1335,25 @@
   function importBackup(file) {
     var r = new FileReader();
     r.onload = function () {
+      var text = String(r.result), had;
       try {
-        var text = String(r.result);
         store.restore(text, APP, true); // checks the file without changing anything
-        if (store.hasContent() && !keepUndo("What was here before restoring a backup")) { render(); return; }
-        store.restore(text, APP);
-        save();
-        setFlash("backup", "ok", "Restored.");
-      } catch (err) {
-        setFlash("backup", "error", err.message);
-      }
-      render();
+        had = store.hasContent();
+      } catch (err) { setFlash("backup", "error", err.message); render(); return; }
+      // Restoring replaces what's here: the delete PIN first, and a copy in Recently deleted.
+      guardDelete("what's on this phone now (the backup replaces it)", had ? "everything" : null, "What was here before restoring a backup", had ? copyOf(data()) : null, "Restore").then(function (gd) {
+        if (!gd) { render(); return; }
+        try {
+          if (had && !keepUndo("What was here before restoring a backup")) { unkeep(gd); render(); return; }
+          store.restore(text, APP);
+          save();
+          setFlash("backup", "ok", "Restored.");
+        } catch (err) {
+          unkeep(gd);
+          setFlash("backup", "error", err.message);
+        }
+        render();
+      });
     };
     r.readAsText(file);
   }
@@ -1363,10 +1483,14 @@
       case "person-remove": {
         var rid = pid(), rn = pname();
         askConfirm("This removes " + rn + " and everything written about them from this phone. Phones you handed off to keep their copy. A copy stays on this phone for 30 days, so you can bring it back from More.", "Remove " + rn, function () {
-          if (!keepUndo(rn + " and everything written about them")) return;
-          C.removePerson(d, rid);
-          save();
-          toast(rn + " removed from this phone");
+          guardDelete(rn + " and everything written about them", "person", rn + " and everything written about them", personBundle(d, rid)).then(function (gd) {
+            if (!gd) return;
+            if (!keepUndo(rn + " and everything written about them")) { unkeep(gd); return; }
+            C.removePerson(d, rid);
+            save();
+            render();
+            toast(rn + " removed from this phone");
+          });
         });
         break;
       }
@@ -1418,25 +1542,36 @@
       case "import": { var fim = document.getElementById("f-import"); if (fim) fim.click(); break; }
       case "welcome-again": d.settings.welcomed = false; save(); render(); break;
       case "report-bug": if (window.VictisReportBug) window.VictisReportBug.open(); break;
+      case "guard-settings": if (G()) G().openSettings().then(function () { if (ui.tab === "more" && !ui.sheet) render(); }); break;
+      case "guard-trash": if (G()) G().openTrash().then(function () { if (ui.tab === "more" && !ui.sheet) render(); }); break;
       case "undo-clear":
         askConfirm("This deletes the undo copy from this phone. What was deleted can't be brought back after this.", "Clear the undo copy", function () {
-          store.clearUndo();
-          toast("Undo copy cleared");
+          guardDelete("the undo copy").then(function (gd) {
+            if (!gd) return;
+            store.clearUndo();
+            render();
+            toast("Undo copy cleared");
+          });
         });
         break;
       case "wipe":
         if (isDevTab()) break; // never inside Victis Dev: every app there shares one storage
         askConfirm("This deletes every person, dose, note and appointment in this app on this phone. Phones you handed off to keep their copy. A copy is kept on this phone for 30 days, so it can be brought back from More, and you can clear it there.", "Delete everything", function () {
           if (isDevTab()) return;
-          var old = d.settings, kept;
-          try { kept = store.wipe("Everything in the app"); } catch (err) { toast(err.message); return; }
-          ["theme", "textSize", "myName"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
-          data().settings.welcomed = false;
-          ui.tab = "today";
-          ui.result = null;
-          save();
-          if (kept) toast("Everything deleted", function () { try { bringBack(kept.at); } catch (err) { toast(err.message); } });
-          else toast("Everything deleted");
+          var had = store.hasContent();
+          guardDelete("everything in " + APP, had ? "everything" : null, "Everything in the app", copyOf(d)).then(function (gd) {
+            if (!gd || isDevTab()) { unkeep(gd); return; }
+            var old = data().settings, kept;
+            try { kept = store.wipe("Everything in the app"); } catch (err) { unkeep(gd); toast(err.message); return; }
+            ["theme", "textSize", "myName"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
+            data().settings.welcomed = false;
+            ui.tab = "today";
+            ui.result = null;
+            save();
+            render();
+            if (kept) toast("Everything deleted", function () { try { bringBack(kept.at); unkeep(gd); } catch (err) { toast(err.message); } });
+            else toast("Everything deleted");
+          });
         });
         break;
     }
@@ -1444,39 +1579,56 @@
 
   /** Deletes the write-up open in the form (only that one), with Undo. The delete travels with the next hand-off. */
   function deleteWriteup() {
-    var sh = ui.sheet, d = data();
+    var sh = ui.sheet, d0 = data();
     if (!sh || sh.kind !== "writeup" || !sh.id) return;
-    var at = -1, gone = null;
-    (d.writeups || []).forEach(function (w, i) { if (w.id === sh.id) { at = i; gone = w; } });
-    sh.saved = true;
-    if (!gone) { closeSheet(); return; }
-    d.writeups.splice(at, 1);
-    C.markDeleted(d, gone.id);
-    save();
-    closeSheet();
-    toast("Write-up deleted", function () {
-      d.writeups.splice(Math.max(0, at), 0, gone);
-      d.deleted = d.deleted.filter(function (z) { return z.id !== gone.id; });
+    var w0 = C.byId(d0.writeups || [], sh.id);
+    if (!w0) { sh.saved = true; closeSheet(); return; }
+    guardDelete("this shift write-up", "writeup", "Shift write-up (" + (C.personName(d0, w0.personId) || "someone") + ", " + U.fmtDay(w0.at) + ")", { writeup: w0, person: personOf(w0.personId) }).then(function (gd) {
+      if (!gd) return;
+      var d = data(), at = -1, gone = null;
+      (d.writeups || []).forEach(function (w, i) { if (w.id === sh.id) { at = i; gone = w; } });
+      sh.saved = true;
+      if (!gone) { unkeep(gd); closeSheet(); return; }
+      d.writeups.splice(at, 1);
+      C.markDeleted(d, gone.id);
+      save();
+      closeSheet();
+      toast("Write-up deleted", function () {
+        d.writeups.splice(Math.max(0, at), 0, gone);
+        d.deleted = d.deleted.filter(function (z) { return z.id !== gone.id; });
+        unkeep(gd);
+      });
     });
   }
 
   function deleteFromSheet() {
-    var sh = ui.sheet, d = data();
+    var sh = ui.sheet, d0 = data();
     if (!sh) return;
     if (sh.entry) {
-      var undo = deleteEntry(sh.entry.id);
-      save(); closeSheet();
-      toast("Deleted", undo);
+      var en = entry(sh.entry.id);
+      if (!en) { closeSheet(); return; }
+      guardDelete("this " + (ENTRY_WORDS[en.kind] || "entry").toLowerCase(), "entry", entryLabel(en), { entry: en, person: personOf(en.personId) }).then(function (gd) {
+        if (!gd) return;
+        var undo = deleteEntry(en.id);
+        save(); closeSheet();
+        toast("Deleted", undo && function () { undo(); unkeep(gd); });
+      });
     } else if (sh.apptId) {
-      var ai = -1, ga = null;
-      d.visits.forEach(function (v, i) { if (v.id === sh.apptId) { ai = i; ga = v; } });
-      if (!ga) { closeSheet(); return; }
-      d.visits.splice(ai, 1);
-      C.markDeleted(d, ga.id);
-      save(); closeSheet();
-      toast("Appointment deleted", function () {
-        d.visits.splice(Math.max(0, ai), 0, ga);
-        d.deleted = d.deleted.filter(function (z) { return z.id !== ga.id; });
+      var a0 = C.byId(d0.visits, sh.apptId);
+      if (!a0) { closeSheet(); return; }
+      guardDelete("this appointment", "appt", "Appointment: " + (a0.with || "Appointment") + " (" + (C.personName(d0, a0.personId) || "someone") + ", " + U.fmtDay(a0.at) + ")", { appt: a0, person: personOf(a0.personId) }).then(function (gd) {
+        if (!gd) return;
+        var d = data(), ai = -1, ga = null;
+        d.visits.forEach(function (v, i) { if (v.id === sh.apptId) { ai = i; ga = v; } });
+        if (!ga) { unkeep(gd); closeSheet(); return; }
+        d.visits.splice(ai, 1);
+        C.markDeleted(d, ga.id);
+        save(); closeSheet();
+        toast("Appointment deleted", function () {
+          d.visits.splice(Math.max(0, ai), 0, ga);
+          d.deleted = d.deleted.filter(function (z) { return z.id !== ga.id; });
+          unkeep(gd);
+        });
       });
     }
   }
@@ -1528,6 +1680,8 @@
   window.caregiverBack = function () {
     // The Report a bug screen sits on top of everything: Back closes it first (it closes on Escape).
     if (document.querySelector(".vrb-back")) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); return true; }
+    // So do the Delete protection sheets (the PIN, Recently deleted): Back closes the one on top.
+    if (G() && G().back()) return true;
     if (ui.sheet) { closeSheet(); return true; }
     if (ui.qr) { closeQr(); render(); return true; }
     if (ui.scan) { closeScan(); render(); return true; }

@@ -8,6 +8,8 @@ Everything you put in the app: the people you look after, medicines and doses, n
 
 "Delete everything" on the More tab deletes it all from the app, but keeps an undo copy on this phone only for 30 days, so it can be brought back from More if it was a mistake. Removing a person, restoring a backup over the log, or a hand-off that deletes things keeps one too. The undo copy never goes in a backup file or a hand-off. At most 3 are kept, each is deleted after 30 days, and "Clear the undo copy" under More deletes them right away.
 
+Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only. Both are under More. The PIN is kept only as a scrambled check value (PBKDF2), never as the PIN itself, and after 5 wrong tries in a row there's a short wait before the next try. If you forget it, "Forgot the PIN?" turns it off by itself after 24 hours. Recently deleted never goes in a backup file or a hand-off, everything in it is deleted after 30 days, and "Empty now" deletes it right away.
+
 ## Hand-offs
 
 A hand-off goes straight from you to the next person: QR codes on your screen, a printed sheet, or a file you send. It carries the shift write-ups too. It never passes through Victis. Without a lock word, anyone who has the codes, the sheet or the file can read the log in it. With a lock word, it's encrypted on your phone (AES-GCM, with a key made from the word) and only someone who knows the word can open it.

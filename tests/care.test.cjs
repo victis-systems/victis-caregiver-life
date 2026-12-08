@@ -152,6 +152,39 @@ test("sync: newer change wins, deletes travel, and people join by name", async (
   assert.ok(!a.d.meds.some((x) => x.id === a.prn.id), "a deleted medicine doesn't come back");
 });
 
+test("sync: something brought back from Recently deleted wins over its delete on the other phones", () => {
+  const a = family();
+  const n = L.add(a.d, { kind: "note", personId: a.mom.id, text: "Brought back later", at: new Date(Date.now() - 3600000).toISOString() });
+  const b = C.blank();
+  Y.merge(b, Y.pack(a.d, a.mom.id, {}));
+  const stale = Y.pack(b, a.mom.id, {}); // B's hand-off from before the delete
+  // A deletes the note (a minute ago); B hears about it.
+  a.d.entries = a.d.entries.filter((x) => x.id !== n.id);
+  C.markDeleted(a.d, n.id);
+  a.d.deleted[a.d.deleted.length - 1].at = new Date(Date.now() - 60000).toISOString();
+  Y.merge(b, Y.pack(a.d, a.mom.id, {}));
+  assert.ok(!b.entries.some((x) => x.id === n.id), "the delete reached B");
+  assert.ok(C.isDeleted(b, n.id));
+  // A's old copy from before the delete never brings it back.
+  Y.merge(a.d, stale);
+  assert.ok(!a.d.entries.some((x) => x.id === n.id), "an older copy doesn't undo the delete");
+  // A brings it back from Recently deleted: a new updatedAt, and A's own delete note goes.
+  a.d.entries.push(Object.assign(JSON.parse(JSON.stringify(n)), { updatedAt: new Date().toISOString() }));
+  a.d.deleted = a.d.deleted.filter((z) => z.id !== n.id);
+  const pk = Y.pack(a.d, a.mom.id, {});
+  assert.ok(!pk.deleted.some((z) => z.id === n.id), "the old delete doesn't travel");
+  Y.merge(b, pk);
+  assert.ok(b.entries.some((x) => x.id === n.id), "B gets it back, over its own delete");
+  assert.ok(!C.isDeleted(b, n.id), "and B forgets that delete");
+  // A third phone that heard about the delete from B long ago gets it too, and B's hand-off back to A keeps it.
+  const c = C.blank();
+  Y.merge(c, Y.pack(b, a.mom.id, {}));
+  assert.ok(c.entries.some((x) => x.id === n.id));
+  Y.merge(a.d, Y.pack(b, a.mom.id, {}));
+  assert.equal(a.d.entries.filter((x) => x.id === n.id).length, 1);
+  assert.ok(!C.isDeleted(a.d, n.id));
+});
+
 test("sync: refuses things that aren't hand-offs", () => {
   assert.throws(() => Y.fromFile("not json"), /isn't a hand-off/);
   assert.throws(() => Y.fromFile(JSON.stringify({ t: "victis-care-backup" })), /isn't a hand-off/);
