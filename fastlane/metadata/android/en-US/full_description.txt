@@ -35,6 +35,6 @@ Report a bug sends your words, the app version and the Android version to the Vi
 
 FREE
 
-Caregiver Life is free, with nothing to buy. No AI, no account, nothing sent anywhere.
+Caregiver Life is free, with nothing to buy. No AI, no account, and nothing is sent anywhere except a bug report you write.
 
 Caregiver Life records what the family notes. It doesn't decide doses and it doesn't give medical advice. Always follow the label and the doctor. In an emergency, call your local emergency number.
