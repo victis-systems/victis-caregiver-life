@@ -25,6 +25,8 @@ NO TRACKING
 
 There's no account, no ads and no analytics. The log stays on the phones you hand it to. Victis can't see it. After Delete everything, an undo copy stays on this phone only, for 30 days; you can clear it under More. Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only.
 
+Questions about privacy: victis.systems@gmail.com
+
 WORKS WITHOUT INTERNET
 
 The log, the shift write-up, hand-offs, printing, the About card and backups all work with no internet. The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. The camera is used only while you scan codes, and nothing it sees is kept.
