@@ -35,8 +35,6 @@ NON-FREE NETWORK SERVICES
 
 Report a bug sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online. The intake is not open source; it removes email addresses, links and long numbers and doesn't keep who sent it. Nothing else in the app goes online.
 
-FREE
-
-Caregiver Life is free, with nothing to buy. No AI, no account, and nothing is sent anywhere except a bug report you write.
+No AI, no account, and nothing is sent anywhere except a bug report you write.
 
 Caregiver Life records what the family notes. It doesn't decide doses and it doesn't give medical advice. Always follow the label and the doctor. In an emergency, call your local emergency number.

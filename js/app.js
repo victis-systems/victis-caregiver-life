@@ -768,7 +768,7 @@
       '<a class="btn" href="https://dollardonationclub.com/" target="_blank" rel="noopener noreferrer">Visit Dollar Donation Club</a></div>';
 
     h += '<h2>About</h2><div class="card small">' +
-      '<p style="margin-top:0">' + APP + " " + VERSION + " is a free Victis app. No account, no ads, no tracking, no server.</p>" +
+      '<p style="margin-top:0">' + APP + " " + VERSION + " is a Victis app. No account, no ads, no tracking, no server.</p>" +
       "<p>The care log stays on this phone and the phones you hand it to. Hand-offs go phone to phone through codes on the screen, a printed sheet or a file; nothing passes through us. The shift write-up is written on this phone from the blanks you fill in.</p>" +
       "<p>The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. Report a bug sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online.</p>" +
       "<p>Questions about privacy: victis.systems@gmail.com</p>" +
