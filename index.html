@@ -2,6 +2,8 @@
 <html lang="en" data-theme="dark" data-size="normal">
 <head>
   <meta charset="UTF-8" />
+  <!-- No outside site learns which Victis page a link was opened from. -->
+  <meta name="referrer" content="no-referrer">
   <!-- The app makes no network requests: fetch, XHR, WebSocket and beacons may reach only the app's own files. -->
   <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data: https://bugs.victis.systems" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
