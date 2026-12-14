@@ -80,7 +80,7 @@
     .faint { color: var(--faint); font-size: 0.875rem; }
     .small { font-size: 0.875rem; }
     .made-by { text-align: center; margin: 28px 0 0; font-size: 0.875rem; }
-    .made-by a { color: var(--faint); display: inline-block; padding: 10px 4px; }
+    .made-by a { color: var(--faint); display: inline-block; padding: 12px 4px; }
     .tag { font-size: 0.75rem; font-weight: 600; color: var(--warm); border: 1px solid var(--notice-line); border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 10px 0; }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
@@ -111,6 +111,9 @@
     ul.plain { list-style: none; padding: 0; margin: 4px 0; }
     ul.plain li { padding: 6px 0; border-bottom: 1px solid var(--line); }
     ul.plain li:last-child { border-bottom: none; }
+    ul.plain.links li { padding: 0; }
+    ul.plain.links a { display: block; padding: 12px 0; }
+    a.tall { display: inline-block; padding: 12px 0; }
 
     /* Log */
     .add-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin: 12px 0; }
@@ -157,14 +160,14 @@
     nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--nav-bg); border-top: 1px solid var(--line); display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); }
     nav[hidden] { display: none; }
     nav .in { display: flex; max-width: 680px; width: 100%; }
-    nav button { flex: 1; background: none; border: none; color: var(--faint); padding: 10px 4px 12px; min-height: 60px; font-size: 0.8125rem; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    nav button { flex: 1; background: none; border: none; color: var(--faint); padding: 10px 4px 12px; min-height: 60px; font-size: 0.875rem; display: flex; flex-direction: column; align-items: center; gap: 2px; }
     nav button .i { font-size: 1.25rem; line-height: 1; }
     nav button.on { color: var(--accent); }
     .sheet-back { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
     .sheet { background: var(--bg2); border: 1px solid var(--line); border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); width: 100%; max-width: 680px; max-height: 90vh; overflow: auto; }
     #toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--toast-bg); color: var(--toast-text); padding: 8px 10px 8px 18px; border-radius: 999px; display: flex; align-items: center; gap: 8px; font-size: 0.9375rem; z-index: 30; max-width: 90vw; text-align: center; }
     #toast[hidden] { display: none; }
-    #toast button { background: none; border: none; color: inherit; font-weight: 700; text-decoration: underline; min-height: 40px; padding: 6px 10px; }
+    #toast button { background: none; border: none; color: inherit; font-weight: 700; text-decoration: underline; min-height: 44px; padding: 6px 10px; }
     #print-area { display: none; }
 
     /* Keyboard and switch users can always see where they are. */
@@ -174,7 +177,7 @@
     /* Headers with a help link */
     .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .head h1 { margin-bottom: 0; }
-    .help-link { background: none; border: 1px solid var(--line); color: var(--accent); border-radius: 999px; min-height: 40px; padding: 4px 14px; font-size: 0.875rem; flex: none; }
+    .help-link { background: none; border: 1px solid var(--line); color: var(--accent); border-radius: 999px; min-height: 44px; padding: 4px 14px; font-size: 0.875rem; flex: none; }
     .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .sheet-head h2 { margin: 0; }
     .x-btn { background: none; border: 1px solid var(--line); border-radius: 999px; width: 44px; height: 44px; font-size: 1.25rem; line-height: 1; color: var(--soft); flex: none; }

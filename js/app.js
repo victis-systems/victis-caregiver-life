@@ -758,7 +758,7 @@
       '<div class="row"><button class="btn" data-act="export">Save a backup</button><button class="btn ghost" data-act="import">Restore from a backup</button></div>' +
       '<input type="file" id="f-import" accept="application/json,.json" style="display:none" />' + flashHtml("backup") + "</div>";
 
-    h += '<h2>Learn</h2><div class="card"><ul class="plain">' + LEARN.map(function (l) {
+    h += '<h2>Learn</h2><div class="card"><ul class="plain links">' + LEARN.map(function (l) {
       return '<li><a href="https://www.youtube.com/results?search_query=' + encodeURIComponent(l.q).replace(/%20/g, "+") + '" target="_blank" rel="noopener noreferrer">' + e(l.label) + "</a></li>";
     }).join("") + '</ul><p class="faint">These open YouTube search results in your browser.</p></div>';
 
@@ -775,7 +775,7 @@
       "<p>After Delete everything, a copy stays on this phone only for 30 days so it can be brought back from More. You can clear it there.</p>" +
       "<p>Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only.</p>" +
       "<p>This app records what the family notes. It isn't medical advice and it doesn't decide doses. In an emergency, call your local emergency number.</p>" +
-      '<p><a href="https://github.com/victis-systems/victis-caregiver-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0). QR codes made with qrcode-generator (MIT) and read with jsQR (Apache-2.0).</p></div>';
+      '<p><a class="tall" href="https://github.com/victis-systems/victis-caregiver-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0). QR codes made with qrcode-generator (MIT) and read with jsQR (Apache-2.0).</p></div>';
 
     if (p) h += '<div style="margin-top:18px"><button class="btn danger" data-act="person-remove">Remove ' + e(pname()) + " and their log from this phone</button></div>";
     if (!isDevTab()) h += '<div style="margin-top:12px"><button class="btn danger" data-act="wipe">Delete everything in this app</button></div>';
@@ -1026,6 +1026,7 @@
   function atValue() { var v = val("s-at"); var d = v ? new Date(v) : new Date(); return isNaN(d.getTime()) ? new Date() : d; }
 
   function openSheet(sheet) {
+    hideToast();
     ui.sheet = sheet;
     ui.flash = null;
     render();
@@ -1364,6 +1365,7 @@
   // ---- Events -----------------------------------------------------------------------------------------------
   var CLICKABLE = "[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-dose],[data-welcome],[data-look],[data-help],[data-filter],[data-person],[data-rename],[data-med],[data-appt],[data-tag],[data-status],[data-ho],[data-into],[data-rmtime],[data-undo],[data-wchoice]";
   document.addEventListener("click", function (ev) {
+    if (ev.target.closest("#toast") && !ev.target.closest("button")) { hideToast(); return; }
     var t = ev.target.closest(CLICKABLE);
     if (!t || t.disabled) return;
     var act = t.getAttribute("data-act"), d = data();
@@ -1397,6 +1399,7 @@
       return;
     }
     if (t.hasAttribute("data-tab")) {
+      hideToast();
       ui.sheet = null;
       ui.tab = t.getAttribute("data-tab");
       ui.flash = null;
